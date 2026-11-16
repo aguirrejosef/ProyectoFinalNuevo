@@ -1712,7 +1712,7 @@ app.get('/usuarios/buscar', verificarToken, requireRol(1), async (req, res) => {
     const total = totalRows[0].total;
 
     const [rows] = await pool.query(
-      `SELECT id_usuario, usuario, nombre, apellido, correo, telefono, foto, id_rol, fecha_registro, activo
+      `SELECT id_usuario, usuario, nombre, apellido, correo, telefono, foto, id_rol, fecha_registro, activo, motivo_baja, dado_de_baja_en
        FROM usuarios
        ${whereSql}
        ORDER BY ${orderBySql}
@@ -1738,7 +1738,7 @@ app.get('/usuarios/buscar', verificarToken, requireRol(1), async (req, res) => {
 // conserva el historial de turnos/pagos ligado a ese usuario.
 app.put('/usuarios/:id/estado', verificarToken, requireRol(1), async (req, res) => {
   const { id } = req.params;
-  const { activo } = req.body;
+  const { activo, motivo } = req.body;
 
   if (activo !== 0 && activo !== 1) {
     return res.status(400).json({ message: 'El estado debe ser 0 o 1' });
@@ -1748,13 +1748,24 @@ app.put('/usuarios/:id/estado', verificarToken, requireRol(1), async (req, res) 
     return res.status(400).json({ message: 'No podés darte de baja a vos mismo' });
   }
 
+  // Igual que al dar de baja un club: el motivo queda guardado junto con la
+  // fecha, para que quede registro de por qué se dio de baja a este usuario.
+  if (activo === 0 && (!motivo || !motivo.trim())) {
+    return res.status(400).json({ message: 'El motivo de la baja es obligatorio' });
+  }
+
   try {
     const [usuarioRows] = await pool.execute('SELECT nombre, correo FROM usuarios WHERE id_usuario = ?', [id]);
     if (usuarioRows.length === 0) {
       return res.status(404).json({ message: 'Usuario no encontrado' });
     }
 
-    const [result] = await pool.execute('UPDATE usuarios SET activo = ? WHERE id_usuario = ?', [activo, id]);
+    const [result] = activo === 0
+      ? await pool.execute(
+          'UPDATE usuarios SET activo = 0, motivo_baja = ?, dado_de_baja_en = NOW() WHERE id_usuario = ?',
+          [motivo.trim(), id]
+        )
+      : await pool.execute('UPDATE usuarios SET activo = 1 WHERE id_usuario = ?', [id]);
 
     if (result.affectedRows === 0) {
       return res.status(404).json({ message: 'Usuario no encontrado' });
@@ -2032,6 +2043,138 @@ app.delete('/resenas/:id', verificarToken, async (req, res) => {
   }
 });
 
+// ------------------ Moderación de reseñas: listado con búsqueda y paginado (solo admin) ------------------
+// Antes, la única forma de borrar una reseña inapropiada era conocer su ID
+// de antemano (no había dónde verlas todas). Esto le da al admin una lista
+// con el club, quién la escribió y el texto, para poder moderarla desde ahí.
+app.get('/admin/resenas', verificarToken, requireRol(1), async (req, res) => {
+  try {
+    const pagina = Math.max(1, parseInt(req.query.pagina) || 1);
+    const limite = Math.min(100, Math.max(1, parseInt(req.query.limite) || 10));
+    const offset = (pagina - 1) * limite;
+    const busqueda = (req.query.busqueda || '').trim();
+
+    const condiciones = [];
+    const params = [];
+
+    if (busqueda) {
+      const like = `%${busqueda}%`;
+      condiciones.push('(cl.nombre LIKE ? OR u.usuario LIKE ? OR u.nombre LIKE ? OR u.apellido LIKE ? OR r.comentario LIKE ?)');
+      params.push(like, like, like, like, like);
+    }
+
+    const whereSql = condiciones.length > 0 ? `WHERE ${condiciones.join(' AND ')}` : '';
+
+    const [totalRows] = await pool.execute(
+      `SELECT COUNT(*) AS total
+       FROM resenas r
+       INNER JOIN club cl ON r.id_club = cl.id_club
+       INNER JOIN usuarios u ON r.id_usuario = u.id_usuario
+       ${whereSql}`,
+      params
+    );
+    const total = totalRows[0].total;
+
+    const [rows] = await pool.query(
+      `SELECT r.id_resena, r.puntuacion, r.comentario, r.fecha,
+              cl.id_club, cl.nombre AS nombre_club,
+              u.id_usuario, u.usuario, u.nombre AS nombre_cliente, u.apellido AS apellido_cliente
+       FROM resenas r
+       INNER JOIN club cl ON r.id_club = cl.id_club
+       INNER JOIN usuarios u ON r.id_usuario = u.id_usuario
+       ${whereSql}
+       ORDER BY r.fecha DESC
+       LIMIT ${limite} OFFSET ${offset}`,
+      params
+    );
+
+    res.json({
+      resenas: rows,
+      total,
+      pagina,
+      limite,
+      totalPaginas: Math.max(1, Math.ceil(total / limite))
+    });
+  } catch (error) {
+    console.error('Error en /admin/resenas:', error);
+    res.status(500).json({ message: 'Error al obtener las reseñas' });
+  }
+});
+
+// ------------------ Buscar un turno/pago puntual en toda la plataforma (solo admin) ------------------
+// Antes no había forma de ubicar un turno si un cliente reclamaba algo (ej.
+// "me cobraron y no me aparece la reserva"): había que pedirle el ID de
+// turno de memoria o entrar al panel del club correspondiente. Esto busca
+// por ID de turno, nombre/usuario del cliente o nombre del club, en toda
+// la plataforma de una.
+app.get('/admin/turnos/buscar', verificarToken, requireRol(1), async (req, res) => {
+  try {
+    const pagina = Math.max(1, parseInt(req.query.pagina) || 1);
+    const limite = Math.min(50, Math.max(1, parseInt(req.query.limite) || 10));
+    const offset = (pagina - 1) * limite;
+    const busqueda = (req.query.busqueda || '').trim();
+
+    const condiciones = [];
+    const params = [];
+
+    if (busqueda) {
+      const like = `%${busqueda}%`;
+      if (/^\d+$/.test(busqueda)) {
+        condiciones.push('(t.id_turno = ? OR u.nombre LIKE ? OR u.apellido LIKE ? OR u.usuario LIKE ? OR cl.nombre LIKE ?)');
+        params.push(Number(busqueda), like, like, like, like);
+      } else {
+        condiciones.push('(u.nombre LIKE ? OR u.apellido LIKE ? OR u.usuario LIKE ? OR u.correo LIKE ? OR cl.nombre LIKE ?)');
+        params.push(like, like, like, like, like);
+      }
+    }
+
+    const whereSql = condiciones.length > 0 ? `WHERE ${condiciones.join(' AND ')}` : '';
+
+    const [totalRows] = await pool.execute(
+      `SELECT COUNT(*) AS total
+       FROM turnos t
+       INNER JOIN usuarios u ON t.id_usuario = u.id_usuario
+       INNER JOIN canchas c ON t.id_cancha = c.id_cancha
+       INNER JOIN club cl ON c.id_club = cl.id_club
+       ${whereSql}`,
+      params
+    );
+    const total = totalRows[0].total;
+
+    const [rows] = await pool.query(
+      `SELECT
+          t.id_turno, t.fecha, t.motivo_cancelacion,
+          u.nombre, u.apellido, u.usuario, u.correo,
+          cl.nombre AS club, c.nombre AS cancha,
+          h.hora_inicio, h.hora_fin,
+          et.nombre AS estado,
+          p.monto AS monto_sena, p.estado AS estado_pago, p.resto_pagado_en
+       FROM turnos t
+       INNER JOIN usuarios u ON t.id_usuario = u.id_usuario
+       INNER JOIN canchas c ON t.id_cancha = c.id_cancha
+       INNER JOIN club cl ON c.id_club = cl.id_club
+       INNER JOIN horarios h ON t.id_horario = h.id_horario
+       INNER JOIN estados_turno et ON t.id_estado = et.id_estado
+       LEFT JOIN pagos p ON p.id_turno = t.id_turno
+       ${whereSql}
+       ORDER BY t.fecha DESC, h.hora_inicio DESC
+       LIMIT ${limite} OFFSET ${offset}`,
+      params
+    );
+
+    res.json({
+      turnos: rows,
+      total,
+      pagina,
+      limite,
+      totalPaginas: Math.max(1, Math.ceil(total / limite))
+    });
+  } catch (error) {
+    console.error('Error en /admin/turnos/buscar:', error);
+    res.status(500).json({ message: 'Error al buscar turnos' });
+  }
+});
+
 // ------------------ Clubes con datos de suscripción (solo admin) ------------------
 // en_mora: la suscripción figura "activa" pero ya pasó la fecha del próximo
 // pago sin que haya uno nuevo registrado (ver /pagos/webhook, evento
@@ -2079,6 +2222,31 @@ app.get('/admin/ingresos-planes', verificarToken, requireRol(1), async (req, res
   } catch (error) {
     console.error('Error en /admin/ingresos-planes:', error);
     res.status(500).json({ message: 'Error al obtener los ingresos' });
+  }
+});
+
+// ------------------ Actividad de turnos/señas en toda la plataforma, este mes (solo admin) ------------------
+// A diferencia de /admin/ingresos-planes (lo que cobra la plataforma por los
+// planes), esto es el volumen real de reservas entre clientes y clubes: no es
+// plata que vea el admin, pero es la métrica que dice si el negocio está vivo.
+app.get('/admin/actividad-turnos', verificarToken, requireRol(1), async (req, res) => {
+  try {
+    const [[{ cantidad_turnos }]] = await pool.execute(
+      `SELECT COUNT(*) AS cantidad_turnos
+       FROM turnos t INNER JOIN estados_turno et ON t.id_estado = et.id_estado
+       WHERE et.nombre IN ('reservado', 'completado')
+         AND YEAR(t.fecha) = YEAR(CURDATE()) AND MONTH(t.fecha) = MONTH(CURDATE())`
+    );
+    const [[{ ingreso_senas }]] = await pool.execute(
+      `SELECT COALESCE(SUM(p.monto), 0) AS ingreso_senas
+       FROM pagos p INNER JOIN turnos t ON p.id_turno = t.id_turno
+       WHERE p.estado = 'pagado'
+         AND YEAR(t.fecha) = YEAR(CURDATE()) AND MONTH(t.fecha) = MONTH(CURDATE())`
+    );
+    res.json({ cantidad_turnos: Number(cantidad_turnos), ingreso_senas: Number(ingreso_senas) });
+  } catch (error) {
+    console.error('Error en /admin/actividad-turnos:', error);
+    res.status(500).json({ message: 'Error al obtener la actividad de turnos' });
   }
 });
 

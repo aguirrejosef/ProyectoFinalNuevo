@@ -1,0 +1,176 @@
+.titulo-tabla-admin {
+  color: #0d3b66;
+  font-size: 28px;
+  font-weight: 700;
+  margin: 0 0 18px 0;
+}
+
+.contenedor-lista-admin {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 10px 40px 50px;
+  box-sizing: border-box;
+}
+
+.controles-lista-admin {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.buscador-lista-admin {
+  flex: 1;
+  min-width: 240px;
+  padding: 15px 22px;
+  border: 1px solid #d5dbe4;
+  border-radius: 30px;
+  font-size: 18px;
+  outline: none;
+  transition: border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.buscador-lista-admin:focus {
+  border-color: #004AAD;
+  box-shadow: 0 0 0 3px rgba(0, 74, 173, 0.15);
+}
+
+.mensaje-lista-admin {
+  text-align: center;
+  color: #777;
+  padding: 30px 0;
+}
+
+.mensaje-error-lista-admin {
+  color: #c62828;
+  font-weight: 600;
+}
+
+.tabla-clubes-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 14px;
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.06);
+}
+
+.tabla-clubes-admin {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  min-width: 780px;
+}
+
+.tabla-resenas-admin {
+  min-width: 900px;
+}
+
+.tabla-clubes-admin thead tr {
+  background: #0d3b66;
+}
+
+.tabla-clubes-admin thead th {
+  text-align: left;
+  color: #fff;
+  font-size: 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  padding: 18px 16px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.tabla-clubes-admin thead th.centrado {
+  text-align: center;
+}
+
+.tabla-clubes-admin tbody tr {
+  border-bottom: 1px solid #eef1f5;
+}
+
+.tabla-clubes-admin tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+.tabla-clubes-admin tbody td {
+  padding: 18px 16px;
+  font-size: 19px;
+  color: #222;
+  vertical-align: middle;
+}
+
+.tabla-clubes-admin tbody td strong {
+  font-size: 20px;
+  color: #0d3b66;
+}
+
+.tabla-clubes-admin tbody td.centrado {
+  text-align: center;
+}
+
+.celda-comentario-resena {
+  max-width: 320px;
+  font-size: 16px;
+  color: #444;
+}
+
+.dato-secundario {
+  color: #888;
+  font-size: 15px;
+}
+
+.btn-accion-tabla {
+  border: none;
+  border-radius: 20px;
+  padding: 12px 22px;
+  font-size: 16px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-accion-baja {
+  background: #c62828;
+  color: white;
+}
+
+.btn-accion-tabla:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.paginado-lista-admin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 20px;
+  font-size: 15.5px;
+  color: #555;
+}
+
+.paginado-lista-admin button {
+  padding: 9px 18px;
+  border: 1px solid #d5dbe4;
+  border-radius: 20px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.paginado-lista-admin button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.paginado-lista-admin button:not(:disabled):hover {
+  background: #e3f0fd;
+  border-color: #004AAD;
+}
+
+@media (max-width: 768px) {
+  .contenedor-lista-admin {
+    padding: 10px 16px 40px;
+  }
+}

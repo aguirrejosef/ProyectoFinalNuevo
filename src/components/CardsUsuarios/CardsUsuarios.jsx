@@ -238,14 +238,16 @@ const Usuarios = ({ onCambioEstado }) => {
   // ------------------ Dar de baja / reactivar usuario (solo admin) ------------------
   // Reactivar es directo; dar de baja pide confirmación primero (ver
   // handleClickEstadoUsuario), igual que ya pasa con los clubes.
-  const handleCambiarEstadoUsuario = async (user) => {
+  const handleCambiarEstadoUsuario = async (user, motivo) => {
     const nuevoActivo = user.activo === 0 ? 1 : 0;
+    if (nuevoActivo === 0 && (!motivo || !motivo.trim())) return;
+
     setProcesandoId(user.id_usuario);
 
     try {
       const res = await apiFetch(`/usuarios/${user.id_usuario}/estado`, {
         method: 'PUT',
-        body: JSON.stringify({ activo: nuevoActivo })
+        body: JSON.stringify({ activo: nuevoActivo, motivo: motivo ? motivo.trim() : undefined })
       });
 
       if (res.ok) {
@@ -608,7 +610,10 @@ const Usuarios = ({ onCambioEstado }) => {
                     <td className="col-oculto-movil">{formatearMesAno(user.fecha_registro)}</td>
 
                     <td className="centrado">
-                      <span className={`badge-estado-usuario-tabla ${usuarioActivo ? 'badge-estado-usuario-activo' : 'badge-estado-usuario-baja'}`}>
+                      <span
+                        className={`badge-estado-usuario-tabla ${usuarioActivo ? 'badge-estado-usuario-activo' : 'badge-estado-usuario-baja'}`}
+                        title={!usuarioActivo && user.motivo_baja ? `${user.motivo_baja} (${formatearFecha(user.dado_de_baja_en) || ''})` : undefined}
+                      >
                         {usuarioActivo ? 'Activo' : 'Dado de baja'}
                       </span>
                     </td>
@@ -648,9 +653,10 @@ const Usuarios = ({ onCambioEstado }) => {
       {clienteEnConfirmacion && (
         <ModalBaja
           show={!!clienteEnConfirmacion}
-          onAccept={() => handleCambiarEstadoUsuario(clienteEnConfirmacion)}
+          onAccept={(motivo) => handleCambiarEstadoUsuario(clienteEnConfirmacion, motivo)}
           onCancel={() => setClienteEnConfirmacion(null)}
           mensaje={`¿Dar de baja a ${clienteEnConfirmacion.nombre || clienteEnConfirmacion.usuario}? Va a dejar de poder iniciar sesión hasta que lo reactives.`}
+          pedirMotivo
           procesando={procesandoId === clienteEnConfirmacion.id_usuario}
         />
       )}

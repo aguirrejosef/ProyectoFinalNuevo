@@ -8,26 +8,33 @@ function AdminResumen({ mostrandoClubes = true, refrescar }) {
     const [clubes, setClubes] = useState([]);
     const [usuarios, setUsuarios] = useState([]);
     const [ingresoTotal, setIngresoTotal] = useState(0);
+    const [actividadTurnos, setActividadTurnos] = useState({ cantidad_turnos: 0, ingreso_senas: 0 });
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState('');
 
     useEffect(() => {
         const cargar = async () => {
             try {
-                const [resClubes, resUsuarios, resIngresos] = await Promise.all([
+                const [resClubes, resUsuarios, resIngresos, resActividad] = await Promise.all([
                     apiFetch('/admin/clubes'),
                     apiFetch('/usuarios'),
-                    apiFetch('/admin/ingresos-planes')
+                    apiFetch('/admin/ingresos-planes'),
+                    apiFetch('/admin/actividad-turnos')
                 ]);
-                if (!resClubes.ok || !resUsuarios.ok || !resIngresos.ok) {
+                if (!resClubes.ok || !resUsuarios.ok || !resIngresos.ok || !resActividad.ok) {
                     throw new Error('Respuesta no OK del servidor');
                 }
                 const dataClubes = await resClubes.json();
                 const dataUsuarios = await resUsuarios.json();
                 const dataIngresos = await resIngresos.json();
+                const dataActividad = await resActividad.json();
                 setClubes(Array.isArray(dataClubes) ? dataClubes : []);
                 setUsuarios(Array.isArray(dataUsuarios) ? dataUsuarios : []);
                 setIngresoTotal(Number(dataIngresos?.total) || 0);
+                setActividadTurnos({
+                    cantidad_turnos: Number(dataActividad?.cantidad_turnos) || 0,
+                    ingreso_senas: Number(dataActividad?.ingreso_senas) || 0
+                });
                 setError('');
             } catch (err) {
                 console.error('Error al cargar el resumen de admin:', err);
@@ -92,6 +99,14 @@ function AdminResumen({ mostrandoClubes = true, refrescar }) {
                 <div className="tarjeta-resumen tarjeta-resumen-destacada">
                     <span className="tarjeta-resumen-valor">{formatearMoneda(ingresoTotal)}</span>
                     <span className="tarjeta-resumen-label">Ingreso por planes este mes</span>
+                </div>
+                <div className="tarjeta-resumen">
+                    <span className="tarjeta-resumen-valor">{actividadTurnos.cantidad_turnos}</span>
+                    <span className="tarjeta-resumen-label">Turnos este mes</span>
+                </div>
+                <div className="tarjeta-resumen">
+                    <span className="tarjeta-resumen-valor">{formatearMoneda(actividadTurnos.ingreso_senas)}</span>
+                    <span className="tarjeta-resumen-label">Señas cobradas este mes (entre clientes y clubes)</span>
                 </div>
             </div>
 
