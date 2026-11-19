@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import NavBar from '../NavBar/NavBar'
 import BtnFlotanteWp from '../Button/BtnFlotanteWp/BtnFlotanteWp'
 import Footer from '../Footer/Footer'
@@ -97,6 +97,7 @@ function Planes() {
   const [tipoMensaje, setTipoMensaje] = useState('info');
   const [planAImprimir, setPlanAImprimir] = useState(null);
   const [verificandoCambioPlan, setVerificandoCambioPlan] = useState(false);
+  const [preciosPlanes, setPreciosPlanes] = useState({});
   // Guarda la función para cancelar el polling de "¿ya se aprobó el cambio
   // de plan?" que está corriendo, así nos aseguramos de pararlo si el
   // usuario se va de la pantalla (si no, sigue pegándole al backend cada
@@ -118,6 +119,41 @@ function Planes() {
     window.addEventListener('afterprint', limpiarPlanAImprimir);
     return () => window.removeEventListener('afterprint', limpiarPlanAImprimir);
   }, []);
+
+  // Precio y tope de canchas reales, editables por el admin (ver /planes en
+  // el backend). El resto del contenido de cada plan (beneficios largos,
+  // descripción del PDF) sigue siendo texto fijo acá.
+  useEffect(() => {
+    const cargarPrecios = async () => {
+      try {
+        const res = await apiFetch('/planes');
+        const data = await res.json();
+        if (!res.ok) return;
+        const mapa = {};
+        for (const p of data) mapa[p.nombre] = p;
+        setPreciosPlanes(mapa);
+      } catch (err) {
+        console.error('Error al cargar los precios de los planes:', err);
+      }
+    };
+    cargarPrecios();
+  }, []);
+
+  const planesConPrecios = useMemo(() => PLANES.map((plan) => {
+    const info = preciosPlanes[plan.id];
+    if (!info) return plan;
+
+    const textoCanchas = info.limite_canchas == null
+      ? 'Canchas ilimitadas'
+      : `Hasta ${info.limite_canchas} canchas publicadas`;
+
+    return {
+      ...plan,
+      precio: `$${Math.round(info.precio).toLocaleString('es-AR')}/mes`,
+      beneficios: [textoCanchas, ...plan.beneficios.slice(1)],
+      detalleBeneficios: plan.detalleBeneficios.map((d, i) => i === 0 ? { ...d, titulo: textoCanchas } : d)
+    };
+  }), [preciosPlanes]);
 
   useEffect(() => {
     if (!esClub) return;
@@ -325,7 +361,7 @@ function Planes() {
           </div>
         ) : (
         <div className="planes-grid">
-          {PLANES.map((plan) => {
+          {planesConPrecios.map((plan) => {
             const esElActual = esClub && planActual === plan.id;
 
             return (

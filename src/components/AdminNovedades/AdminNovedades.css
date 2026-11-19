@@ -1,0 +1,250 @@
+.titulo-tabla-admin {
+  color: #0d3b66;
+  font-size: 28px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.contenedor-lista-admin {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 10px 40px 50px;
+  box-sizing: border-box;
+}
+
+.encabezado-admin-novedades {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.btn-nueva-novedad {
+  background-color: #004AAD;
+  color: white;
+  border: none;
+  padding: 11px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: bold;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.btn-nueva-novedad:hover {
+  background-color: #003580;
+}
+
+.form-novedad {
+  background: #fff;
+  border: 1px solid #e0e4ea;
+  border-radius: 14px;
+  padding: 20px 24px;
+  margin-bottom: 24px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+}
+
+.form-novedad-fila {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.form-novedad-fila label,
+.form-novedad-campo-ancho {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: #444;
+  flex: 1;
+  min-width: 200px;
+  margin-bottom: 14px;
+}
+
+.form-novedad label select,
+.form-novedad label input,
+.form-novedad-campo-ancho input,
+.form-novedad-campo-ancho textarea {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid #d5dbe4;
+  border-radius: 8px;
+  font-size: 14px;
+  font-family: inherit;
+  box-sizing: border-box;
+  resize: vertical;
+}
+
+.form-novedad label select:focus,
+.form-novedad label input:focus,
+.form-novedad-campo-ancho input:focus,
+.form-novedad-campo-ancho textarea:focus {
+  border-color: #004AAD;
+  outline: none;
+}
+
+.form-novedad-botones {
+  display: flex;
+  gap: 10px;
+}
+
+.btn-guardar-novedad {
+  background-color: #004AAD;
+  color: white;
+  border: none;
+  padding: 11px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: bold;
+  font-size: 14px;
+}
+
+.btn-guardar-novedad:hover:not(:disabled) {
+  background-color: #003580;
+}
+
+.btn-cancelar-novedad {
+  background: #fff;
+  color: #555;
+  border: 1px solid #d5dbe4;
+  padding: 11px 18px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: bold;
+  font-size: 14px;
+}
+
+.btn-guardar-novedad:disabled,
+.btn-cancelar-novedad:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.mensaje-lista-admin {
+  text-align: center;
+  color: #777;
+  padding: 30px 0;
+}
+
+.mensaje-error-lista-admin {
+  color: #c62828;
+  font-weight: 600;
+}
+
+.tabla-clubes-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: 14px;
+  box-shadow: 0 2px 14px rgba(0, 0, 0, 0.06);
+}
+
+.tabla-clubes-admin {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  min-width: 780px;
+}
+
+.tabla-novedades-admin {
+  min-width: 950px;
+}
+
+.tabla-clubes-admin thead tr {
+  background: #0d3b66;
+}
+
+.tabla-clubes-admin thead th {
+  text-align: left;
+  color: #fff;
+  font-size: 16px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  padding: 18px 16px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.tabla-clubes-admin thead th.centrado {
+  text-align: center;
+}
+
+.tabla-clubes-admin tbody tr {
+  border-bottom: 1px solid #eef1f5;
+}
+
+.tabla-clubes-admin tbody tr:nth-child(even) {
+  background: #f8fafc;
+}
+
+.tabla-clubes-admin tbody td {
+  padding: 16px;
+  font-size: 15.5px;
+  color: #222;
+  vertical-align: middle;
+}
+
+.tabla-clubes-admin tbody td strong {
+  color: #0d3b66;
+}
+
+.tabla-clubes-admin tbody td.centrado {
+  text-align: center;
+}
+
+.celda-resumen-novedad {
+  max-width: 320px;
+  font-size: 14px;
+  color: #444;
+}
+
+.chip-categoria-novedad {
+  display: inline-block;
+  background: #e3f0fd;
+  color: #004AAD;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+
+.acciones-novedad {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.btn-accion-tabla {
+  border: none;
+  border-radius: 20px;
+  padding: 9px 16px;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-accion-editar {
+  background: #e3f0fd;
+  color: #004AAD;
+}
+
+.btn-accion-baja {
+  background: #c62828;
+  color: white;
+}
+
+.btn-accion-tabla:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@media (max-width: 768px) {
+  .contenedor-lista-admin {
+    padding: 10px 16px 40px;
+  }
+}

@@ -1,58 +1,16 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import NavBar from '../NavBar/NavBar'
 import BtnFlotanteWp from '../Button/BtnFlotanteWp/BtnFlotanteWp'
 import Footer from '../Footer/Footer'
 import './Novedades.css'
- 
-// NOTA: el contenido de novedades y de las secciones "Próximamente" es de
-// EJEMPLO. Cuando el ranking y "Falta Uno" existan de verdad, esas dos
-// secciones se conectan a datos reales igual que hicimos con turnos.
-const NOVEDADES = [
-  {
-    id: 1,
-    categoria: 'torneos',
-    titulo: 'Torneo Apertura 2026',
-    fecha: '15 de septiembre',
-    resumen: 'Inscripciones abiertas para el torneo de apertura en clubes adheridos de Tucumán. Categorías 4ta, 5ta y 6ta, mixto y caballeros.'
-  },
-  {
-    id: 5,
-    categoria: 'torneos',
-    titulo: 'Torneo Femenino de Verano',
-    fecha: '10 de octubre',
-    resumen: 'Primera edición del torneo femenino, abierto a todas las categorías. Cupos limitados por club.'
-  },
-  {
-    id: 3,
-    categoria: 'noticias',
-    titulo: 'El pádel sigue creciendo en Argentina',
-    fecha: '2 de septiembre',
-    resumen: 'Cada vez más clubes se suman a la actividad y crece la cantidad de jugadores federados en todo el país.'
-  },
-  {
-    id: 2,
-    categoria: 'promociones',
-    titulo: '2x1 en horarios de la mañana',
-    fecha: 'Todo septiembre',
-    resumen: 'Varios clubes de la plataforma ofrecen 2x1 en turnos de 8 a 12hs. Mirá qué clubes participan en la sección Clubes.'
-  },
-  {
-    id: 4,
-    categoria: 'tips',
-    titulo: 'Cómo elegir tu primera pala',
-    fecha: '28 de agosto',
-    resumen: 'Peso, balance y forma: te contamos qué tener en cuenta antes de comprar tu primera pala de pádel.'
-  },
-  {
-    id: 6,
-    categoria: 'tips',
-    titulo: '5 ejercicios para mejorar tu volea',
-    fecha: '20 de agosto',
-    resumen: 'Rutina simple para entrenar la volea antes de tu próximo partido, ideal para hacer en 15 minutos.'
-  }
-]
- 
+import { apiFetch } from '../../api'
+
+// NOTA: las secciones "Próximamente" (ranking y "Falta Uno") son de EJEMPLO.
+// Cuando esas funciones existan de verdad, se conectan a datos reales igual
+// que hicimos con turnos. Los ítems de novedades sí son reales: vienen del
+// backend (tabla `novedades`), el admin los carga desde su panel.
+
 const SECCIONES = [
   { key: 'torneos', label: 'Torneos', etiqueta: 'COMPETENCIA', bajada: 'Enterate de los próximos torneos organizados por los clubes de la plataforma.' },
   { key: 'noticias', label: 'Noticias', etiqueta: 'ACTUALIDAD', bajada: 'Lo que está pasando en el mundo del pádel, en un solo lugar.' },
@@ -64,7 +22,22 @@ function Novedades() {
   const navigate = useNavigate();
   const rol = localStorage.getItem('rol');
   const esClub = Number(rol) === 2;
- 
+
+  const [novedades, setNovedades] = useState([]);
+
+  useEffect(() => {
+    const cargarNovedades = async () => {
+      try {
+        const res = await apiFetch('/novedades');
+        const data = await res.json();
+        if (res.ok) setNovedades(Array.isArray(data) ? data : []);
+      } catch (err) {
+        console.error('Error al cargar las novedades:', err);
+      }
+    };
+    cargarNovedades();
+  }, []);
+
   return (
     <div className="novedades-pagina">
       <NavBar/>
@@ -93,16 +66,16 @@ function Novedades() {
  
       {/* ------------------ Secciones por categoría ------------------ */}
       {SECCIONES.map((seccion) => {
-        const items = NOVEDADES.filter((n) => n.categoria === seccion.key);
+        const items = novedades.filter((n) => n.categoria === seccion.key);
         if (items.length === 0) return null;
- 
+
         return (
           <section id={seccion.key} key={seccion.key} className="nov-seccion">
             <span className="nov-eyebrow">— {seccion.label.toUpperCase()}</span>
             <div className="nov-grid">
               {items.map((n) => (
-                <div key={n.id} className="nov-card">
-                  <span className="nov-card-fecha">{n.fecha}</span>
+                <div key={n.id_novedad} className="nov-card">
+                  <span className="nov-card-fecha">{n.fecha_texto}</span>
                   <h4>{n.titulo}</h4>
                   <p>{n.resumen}</p>
                 </div>

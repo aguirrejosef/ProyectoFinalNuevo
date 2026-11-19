@@ -161,11 +161,28 @@ const mpClient = process.env.MP_ACCESS_TOKEN
   : null;
 
 // ------------------ Suscripción de planes del club ------------------
-const PRECIOS_PLANES = {
-  basico: 5000,
-  estandar: 8000,
-  premium: 12000
-};
+// Antes estaban hardcodeados acá; ahora viven en la tabla `planes` y se
+// cargan en memoria al arrancar el servidor (cargarPlanesEnMemoria), para
+// no tener que tocar código ni reiniciar el server cada vez que cambia un
+// precio. Quedan como objetos en memoria (no se consulta la tabla en cada
+// request) porque se leen en el camino caliente de crear/cambiar un plan;
+// el admin los actualiza desde /admin/planes, que además de guardar en la
+// base actualiza estos mismos objetos al toque.
+let PRECIOS_PLANES = {};
+let LIMITE_CANCHAS_POR_PLAN = {};
+
+async function cargarPlanesEnMemoria() {
+  const [rows] = await pool.execute('SELECT nombre, precio, limite_canchas FROM planes');
+  const precios = {};
+  const limites = {};
+  for (const row of rows) {
+    precios[row.nombre] = Number(row.precio);
+    limites[row.nombre] = row.limite_canchas === null ? Infinity : row.limite_canchas;
+  }
+  PRECIOS_PLANES = precios;
+  LIMITE_CANCHAS_POR_PLAN = limites;
+}
+cargarPlanesEnMemoria().catch((error) => console.error('Error al cargar los planes en memoria:', error));
 
 // Da de alta de verdad al club (usuario dueño + club + canchas) una vez que
 // Mercado Pago confirmó que la suscripción del plan quedó autorizada.
@@ -2175,6 +2192,149 @@ app.get('/admin/turnos/buscar', verificarToken, requireRol(1), async (req, res) 
   }
 });
 
+// ------------------ Planes (precio y tope de canchas), editables por el admin ------------------
+// Pública: la usa la pantalla de Planes para mostrar el precio real sin
+// tener que hardcodearlo en el frontend.
+app.get('/planes', async (req, res) => {
+  try {
+    const [rows] = await pool.execute(
+      'SELECT nombre, precio, limite_canchas FROM planes ORDER BY orden ASC'
+    );
+    res.json(rows.map((p) => ({
+      nombre: p.nombre,
+      precio: Number(p.precio),
+      limite_canchas: p.limite_canchas
+    })));
+  } catch (error) {
+    console.error('Error en /planes:', error);
+    res.status(500).json({ message: 'Error al obtener los planes' });
+  }
+});
+
+app.put('/admin/planes/:nombre', verificarToken, requireRol(1), async (req, res) => {
+  const { nombre } = req.params;
+  const { precio, limite_canchas } = req.body;
+
+  const precioNum = Number(precio);
+  if (!Number.isFinite(precioNum) || precioNum <= 0) {
+    return res.status(400).json({ message: 'El precio no es válido' });
+  }
+
+  // "" o null/undefined = ilimitado (solo tiene sentido para Premium, pero
+  // no se restringe por nombre: si el admin quiere sacarle el tope a
+  // cualquier plan, puede).
+  let limiteNum = null;
+  if (limite_canchas !== null && limite_canchas !== undefined && limite_canchas !== '') {
+    limiteNum = Number(limite_canchas);
+    if (!Number.isInteger(limiteNum) || limiteNum <= 0) {
+      return res.status(400).json({ message: 'El límite de canchas no es válido' });
+    }
+  }
+
+  try {
+    const [result] = await pool.execute(
+      'UPDATE planes SET precio = ?, limite_canchas = ? WHERE nombre = ?',
+      [precioNum, limiteNum, nombre]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: 'Plan no encontrado' });
+    }
+
+    // Actualiza también en memoria así el cambio aplica ya mismo, sin
+    // reiniciar el servidor (ver cargarPlanesEnMemoria más arriba).
+    PRECIOS_PLANES[nombre] = precioNum;
+    LIMITE_CANCHAS_POR_PLAN[nombre] = limiteNum === null ? Infinity : limiteNum;
+
+    res.json({ message: 'Plan actualizado correctamente' });
+  } catch (error) {
+    console.error('Error al actualizar el plan:', error);
+    res.status(500).json({ message: 'Error en el servidor' });
+  }
+});
+
+// ------------------ Novedades (torneos, noticias, promociones, tips), editables por el admin ------------------
+app.get('/novedades', async (req, res) => {
+  try {
+    const [rows] = await pool.execute(
+      'SELECT id_novedad, categoria, titulo, fecha_texto, resumen FROM novedades ORDER BY categoria ASC, orden ASC, id_novedad DESC'
+    );
+    res.json(rows);
+  } catch (error) {
+    console.error('Error en /novedades:', error);
+    res.status(500).json({ message: 'Error al obtener las novedades' });
+  }
+});
+
+const CATEGORIAS_NOVEDAD = ['torneos', 'noticias', 'promociones', 'tips'];
+
+app.get('/admin/novedades', verificarToken, requireRol(1), async (req, res) => {
+  try {
+    const [rows] = await pool.execute(
+      'SELECT id_novedad, categoria, titulo, fecha_texto, resumen, orden FROM novedades ORDER BY categoria ASC, orden ASC, id_novedad DESC'
+    );
+    res.json(rows);
+  } catch (error) {
+    console.error('Error en /admin/novedades:', error);
+    res.status(500).json({ message: 'Error al obtener las novedades' });
+  }
+});
+
+app.post('/admin/novedades', verificarToken, requireRol(1), async (req, res) => {
+  const { categoria, titulo, fecha_texto, resumen } = req.body;
+
+  if (!CATEGORIAS_NOVEDAD.includes(categoria) || !titulo?.trim() || !fecha_texto?.trim() || !resumen?.trim()) {
+    return res.status(400).json({ message: 'Faltan datos o la categoría no es válida' });
+  }
+
+  try {
+    const [result] = await pool.execute(
+      'INSERT INTO novedades (categoria, titulo, fecha_texto, resumen) VALUES (?, ?, ?, ?)',
+      [categoria, titulo.trim(), fecha_texto.trim(), resumen.trim()]
+    );
+    res.status(201).json({ id_novedad: result.insertId });
+  } catch (error) {
+    console.error('Error al crear la novedad:', error);
+    res.status(500).json({ message: 'Error en el servidor' });
+  }
+});
+
+app.put('/admin/novedades/:id', verificarToken, requireRol(1), async (req, res) => {
+  const { id } = req.params;
+  const { categoria, titulo, fecha_texto, resumen } = req.body;
+
+  if (!CATEGORIAS_NOVEDAD.includes(categoria) || !titulo?.trim() || !fecha_texto?.trim() || !resumen?.trim()) {
+    return res.status(400).json({ message: 'Faltan datos o la categoría no es válida' });
+  }
+
+  try {
+    const [result] = await pool.execute(
+      'UPDATE novedades SET categoria = ?, titulo = ?, fecha_texto = ?, resumen = ? WHERE id_novedad = ?',
+      [categoria, titulo.trim(), fecha_texto.trim(), resumen.trim(), id]
+    );
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: 'Novedad no encontrada' });
+    }
+    res.json({ message: 'Novedad actualizada correctamente' });
+  } catch (error) {
+    console.error('Error al actualizar la novedad:', error);
+    res.status(500).json({ message: 'Error en el servidor' });
+  }
+});
+
+app.delete('/admin/novedades/:id', verificarToken, requireRol(1), async (req, res) => {
+  const { id } = req.params;
+  try {
+    const [result] = await pool.execute('DELETE FROM novedades WHERE id_novedad = ?', [id]);
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: 'Novedad no encontrada' });
+    }
+    res.json({ message: 'Novedad eliminada correctamente' });
+  } catch (error) {
+    console.error('Error al eliminar la novedad:', error);
+    res.status(500).json({ message: 'Error en el servidor' });
+  }
+});
+
 // ------------------ Clubes con datos de suscripción (solo admin) ------------------
 // en_mora: la suscripción figura "activa" pero ya pasó la fecha del próximo
 // pago sin que haya uno nuevo registrado (ver /pagos/webhook, evento
@@ -3423,10 +3583,8 @@ app.delete('/club/empleados/:id', verificarToken, requireRol(2), async (req, res
 });
 
 
- // Cada plan tope hasta cuántas canchas ACTIVAS puede tener publicadas un
- // club a la vez (Premium no tiene límite). Se valida tanto al agregar una
- // cancha nueva como al reactivar una que estaba dada de baja.
- const LIMITE_CANCHAS_POR_PLAN = { basico: 4, estandar: 6, premium: Infinity };
+ // LIMITE_CANCHAS_POR_PLAN (tope de canchas ACTIVAS por plan) se carga en
+ // memoria desde la tabla `planes` — ver cargarPlanesEnMemoria() más arriba.
 
  // ------------------ Agregar una cancha nueva al club ------------------
 app.post('/club/canchas', verificarToken, requireRol(1, 2), async (req, res) => {

@@ -4,6 +4,8 @@ import CardsUsuarios from '../CardsUsuarios/CardsUsuarios';
 import AdminResumen from '../AdminResumen/AdminResumen';
 import AdminResenas from '../AdminResenas/AdminResenas';
 import AdminBuscarTurnos from '../AdminBuscarTurnos/AdminBuscarTurnos';
+import AdminPlanes from '../AdminPlanes/AdminPlanes';
+import AdminNovedades from '../AdminNovedades/AdminNovedades';
 import BtnFlotanteWp from '../Button/BtnFlotanteWp/BtnFlotanteWp';
 import Footer from '../Footer/Footer';
 import NavBar from '../NavBar/NavBar';
@@ -12,6 +14,8 @@ const VISTA_CLUBES = 'clubes';
 const VISTA_USUARIOS = 'usuarios';
 const VISTA_RESENAS = 'resenas';
 const VISTA_TURNOS = 'turnos';
+const VISTA_PLANES = 'planes';
+const VISTA_NOVEDADES = 'novedades';
 
 function PanelAdmin() {
   const [vista, setVista] = useState(VISTA_CLUBES);
@@ -48,11 +52,25 @@ function PanelAdmin() {
         >
           Buscar Turno
         </button>
+        <button
+          className={`nav-btn ${vista === VISTA_PLANES ? 'nav-btn-activo' : ''}`}
+          onClick={() => setVista(VISTA_PLANES)}
+        >
+          Planes
+        </button>
+        <button
+          className={`nav-btn ${vista === VISTA_NOVEDADES ? 'nav-btn-activo' : ''}`}
+          onClick={() => setVista(VISTA_NOVEDADES)}
+        >
+          Novedades
+        </button>
         </div>
         {vista === VISTA_CLUBES && <ListaTablaAdmin onCambioEstado={dispararRefrescoResumen} />}
         {vista === VISTA_USUARIOS && <CardsUsuarios onCambioEstado={dispararRefrescoResumen} />}
         {vista === VISTA_RESENAS && <AdminResenas />}
         {vista === VISTA_TURNOS && <AdminBuscarTurnos />}
+        {vista === VISTA_PLANES && <AdminPlanes />}
+        {vista === VISTA_NOVEDADES && <AdminNovedades />}
         <Footer />
         <div className="contenedor-btnFlotanteWsp">
             <BtnFlotanteWp
