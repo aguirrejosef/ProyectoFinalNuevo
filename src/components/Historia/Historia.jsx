@@ -51,7 +51,7 @@ const Historia = () => {
           />
           <div className="historia-intro-texto">
             <p>
-              SUP nació de la pasión compartida de cinco amigos por el pádel. Jose, Cristian y
+              SUP nació de la pasión compartida de tres amigos por el pádel. Jose, Cristian y
               Facundo, tras años disfrutando juntos de este deporte, decidieron que era el momento
               de llevar su amor por el pádel un paso más allá. Con una visión clara y un propósito
               común, crearon un proyecto único que combina el deporte con la tecnología, el

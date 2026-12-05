@@ -524,7 +524,8 @@ const transporter = nodemailer.createTransport({
 // Le avisa por mail al cliente que su turno se canceló. `motivo` solo existe
 // cuando cancela el club/admin en nombre del cliente (ver PUT /turnos/:id/cancelar);
 // si cancela el propio cliente, el texto es distinto y no hay motivo que mostrar.
-async function enviarEmailCancelacionTurno(turno, motivo) {
+async function enviarEmailCancelacionTurno(turno, motivo, opciones = {}) {
+  const { avisoContactoClub = false } = opciones;
   const fecha = new Date(turno.fecha).toLocaleDateString('es-AR', {
     weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric'
   });
@@ -549,6 +550,9 @@ async function enviarEmailCancelacionTurno(turno, motivo) {
         <li><b>Horario:</b> ${horaInicio} a ${horaFin} hs</li>
       </ul>
       ${canceloElCliente ? '' : `<p><b>Motivo:</b> ${motivo}</p>`}
+      ${avisoContactoClub ? `
+      <p>Si pagaste una seña y querés coordinar algo al respecto, escribile directamente al club dentro de las próximas 24 horas: tiene la última palabra sobre cualquier devolución, ya que la plataforma no gestiona reembolsos de forma automática.</p>
+      ` : ''}
       <p>Podés reservar un nuevo turno cuando quieras desde la plataforma.</p>
     `
   });
@@ -3799,6 +3803,11 @@ app.put('/canchas/:id/estado', verificarToken, requireRol(1, 2), async (req, res
 // la cancha simplemente deja de listarse para reservar o gestionar.
 app.delete('/canchas/:id', verificarToken, requireRol(1, 2), async (req, res) => {
   const { id } = req.params;
+  const { motivo } = req.body;
+
+  if (!motivo || !motivo.trim()) {
+    return res.status(400).json({ message: 'El motivo de la baja es obligatorio' });
+  }
 
   try {
     if (!(await verificarDuenoDeCancha(req, id))) {
@@ -3880,12 +3889,13 @@ app.delete('/canchas/:id', verificarToken, requireRol(1, 2), async (req, res) =>
           idsTurnosCancelados
         );
 
-        const motivoParaClientes = `La cancha ${nombre_cancha} de ${nombre_club} fue dada de baja.`;
+        const motivoParaClientes = `La cancha ${nombre_cancha} de ${nombre_club} fue dada de baja. ${motivo.trim()}`;
         for (const t of turnosCancelados) {
           if (t.correo_cliente) {
             enviarEmailCancelacionTurno(
               { ...t, nombre_cancha, nombre_club },
-              motivoParaClientes
+              motivoParaClientes,
+              { avisoContactoClub: true }
             ).catch((error) => {
               console.error('Error al enviar el correo de cancelación por baja de cancha:', error);
             });

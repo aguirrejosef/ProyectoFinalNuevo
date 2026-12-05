@@ -18,6 +18,7 @@ function MisCanchas() {
 
     const [canchaEditando, setCanchaEditando] = useState(null);
     const [canchaEliminando, setCanchaEliminando] = useState(null);
+    const [motivoBajaCancha, setMotivoBajaCancha] = useState('');
     const [guardando, setGuardando] = useState(false);
     const [errorModal, setErrorModal] = useState('');
     const [fotosConError, setFotosConError] = useState(new Set());
@@ -163,12 +164,15 @@ function MisCanchas() {
     };
 
     const handleEliminar = async () => {
+        if (!motivoBajaCancha.trim()) return;
+
         setGuardando(true);
         setErrorModal('');
 
         try {
             const res = await apiFetch(`/canchas/${canchaEliminando.id_cancha}`, {
-                method: 'DELETE'
+                method: 'DELETE',
+                body: JSON.stringify({ motivo: motivoBajaCancha.trim() })
             });
 
             const data = await res.json();
@@ -188,6 +192,7 @@ function MisCanchas() {
                 return [...activas, ...inactivas];
             });
             setCanchaEliminando(null);
+            setMotivoBajaCancha('');
             setToast({ tipo: 'exito', mensaje: 'Cancha dada de baja correctamente.' });
 
         } catch (err) {
@@ -417,7 +422,7 @@ function MisCanchas() {
                                                 title="Eliminar cancha"
                                                 aria-label="Eliminar cancha"
                                                 className="btn-icono-eliminar"
-                                                onClick={() => { setCanchaEliminando(cancha); setErrorModal(''); }}
+                                                onClick={() => { setCanchaEliminando(cancha); setErrorModal(''); setMotivoBajaCancha(''); }}
                                             >
                                                 🗑️
                                             </button>
@@ -590,6 +595,17 @@ function MisCanchas() {
                     <div className="modal-cancha" onClick={(e) => e.stopPropagation()}>
                         <h3>Eliminar cancha</h3>
                         <p>¿Seguro que querés eliminar <strong>{canchaEliminando.nombre}</strong>? Dejará de poder reservarse, pero vas a poder reactivarla cuando quieras desde esta misma pantalla.</p>
+                        <p>Si tiene turnos futuros reservados, se van a cancelar y se le va a avisar por correo a cada cliente con el motivo que escribas acá.</p>
+
+                        <label className="label-motivo-baja-cancha">
+                            Motivo de la baja (se le va a informar a los clientes afectados)
+                            <textarea
+                                value={motivoBajaCancha}
+                                onChange={(e) => setMotivoBajaCancha(e.target.value)}
+                                placeholder="Ej: la cancha va a estar en remodelación por tiempo indeterminado."
+                                rows={4}
+                            />
+                        </label>
 
                         {errorModal && <p className="error-modal-cancha">{errorModal}</p>}
 
@@ -597,7 +613,12 @@ function MisCanchas() {
                             <button type="button" className="btn-modal-cancelar" onClick={() => setCanchaEliminando(null)}>
                                 Cancelar
                             </button>
-                            <button type="button" className="btn-modal-eliminar" onClick={handleEliminar} disabled={guardando}>
+                            <button
+                                type="button"
+                                className="btn-modal-eliminar"
+                                onClick={handleEliminar}
+                                disabled={guardando || !motivoBajaCancha.trim()}
+                            >
                                 {guardando ? 'Eliminando...' : 'Sí, eliminar'}
                             </button>
                         </div>
