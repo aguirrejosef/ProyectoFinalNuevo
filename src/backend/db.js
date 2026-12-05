@@ -4050,6 +4050,11 @@ app.get('/canchas/:id/disponibilidad', async (req, res) => {
       [id, fecha, MINUTOS_ESPERA_PAGO]
     );
 
+    const [bloqueosActivos] = await pool.execute(
+      'SELECT hora_inicio, hora_fin FROM bloqueos_cancha WHERE id_cancha = ? AND fecha = ?',
+      [id, fecha]
+    );
+
     const [[{ esHoy, ahora }]] = [
       (await pool.query('SELECT (? = CURDATE()) AS esHoy, CURTIME() AS ahora', [fecha]))[0]
     ];
@@ -4058,10 +4063,12 @@ app.get('/canchas/:id/disponibilidad', async (req, res) => {
     const cierre = horaAMinutos(hora_cierre);
     const minutosAhora = esHoy ? horaAMinutos(ahora) : null;
 
-    const ocupados = turnosActivos.map((t) => ({
-      inicio: horaAMinutos(t.hora_inicio),
-      fin: horaAMinutos(t.hora_fin)
-    }));
+    // Un horario cuenta como ocupado tanto si choca con un turno activo como
+    // si el club lo bloqueó a mano (mantenimiento, torneo privado, etc.).
+    const ocupados = [
+      ...turnosActivos.map((t) => ({ inicio: horaAMinutos(t.hora_inicio), fin: horaAMinutos(t.hora_fin) })),
+      ...bloqueosActivos.map((b) => ({ inicio: horaAMinutos(b.hora_inicio), fin: horaAMinutos(b.hora_fin) }))
+    ];
 
     const horarios = [];
     for (let inicio = apertura; inicio < cierre; inicio += INCREMENTO_INICIO_MIN) {

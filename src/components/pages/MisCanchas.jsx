@@ -28,7 +28,12 @@ function MisCanchas() {
     const [resultadosClientes, setResultadosClientes] = useState([]);
     const [buscandoClientes, setBuscandoClientes] = useState(false);
     const [clienteSeleccionado, setClienteSeleccionado] = useState(null);
-    const [formNuevoTurno, setFormNuevoTurno] = useState({ fecha: '', hora_inicio: '', minutos: 60, id_metodo: 1 });
+    const [fechaNuevoTurno, setFechaNuevoTurno] = useState('');
+    const [idMetodoNuevoTurno, setIdMetodoNuevoTurno] = useState(1);
+    const [disponibilidadNuevoTurno, setDisponibilidadNuevoTurno] = useState({ abierto: null, horarios: [] });
+    const [cargandoDisponibilidad, setCargandoDisponibilidad] = useState(false);
+    const [horaInicioElegida, setHoraInicioElegida] = useState(null);
+    const [duracionElegida, setDuracionElegida] = useState(null);
     const [creandoTurno, setCreandoTurno] = useState(false);
     const [errorNuevoTurno, setErrorNuevoTurno] = useState('');
     const [guardando, setGuardando] = useState(false);
@@ -151,7 +156,11 @@ function MisCanchas() {
         setBusquedaCliente('');
         setResultadosClientes([]);
         setClienteSeleccionado(null);
-        setFormNuevoTurno({ fecha: '', hora_inicio: '', minutos: 60, id_metodo: 1 });
+        setFechaNuevoTurno('');
+        setIdMetodoNuevoTurno(1);
+        setDisponibilidadNuevoTurno({ abierto: null, horarios: [] });
+        setHoraInicioElegida(null);
+        setDuracionElegida(null);
         setErrorNuevoTurno('');
     };
 
@@ -183,8 +192,36 @@ function MisCanchas() {
         return () => clearTimeout(timer);
     }, [busquedaCliente, canchaNuevoTurno, clienteSeleccionado]);
 
+    // Trae qué horarios ya están ocupados (turnos o bloqueos) para esa cancha
+    // y fecha, así el club elige entre los que quedan libres en vez de
+    // adivinar un horario y enterarse recién al guardar que ya está tomado.
+    useEffect(() => {
+        if (!canchaNuevoTurno || !fechaNuevoTurno) {
+            setDisponibilidadNuevoTurno({ abierto: null, horarios: [] });
+            return;
+        }
+        setHoraInicioElegida(null);
+        setDuracionElegida(null);
+        setCargandoDisponibilidad(true);
+        apiFetch(`/canchas/${canchaNuevoTurno.id_cancha}/disponibilidad?fecha=${fechaNuevoTurno}`)
+            .then((res) => res.json())
+            .then((data) => {
+                setDisponibilidadNuevoTurno(data && Array.isArray(data.horarios) ? data : { abierto: false, horarios: [] });
+            })
+            .catch((err) => {
+                console.error('Error al cargar la disponibilidad:', err);
+                setDisponibilidadNuevoTurno({ abierto: false, horarios: [] });
+            })
+            .finally(() => setCargandoDisponibilidad(false));
+    }, [canchaNuevoTurno, fechaNuevoTurno]);
+
+    const horasInicioDisponiblesNuevoTurno = [...new Set(disponibilidadNuevoTurno.horarios.map((h) => h.hora_inicio))];
+    const duracionesParaInicioElegidoNuevoTurno = disponibilidadNuevoTurno.horarios.filter((h) => h.hora_inicio === horaInicioElegida);
+    const algunaDuracionDisponibleNuevoTurno = (horaInicio) =>
+        disponibilidadNuevoTurno.horarios.some((h) => h.hora_inicio === horaInicio && h.disponible);
+
     const handleCrearTurnoManual = async () => {
-        if (!clienteSeleccionado || !formNuevoTurno.fecha || !formNuevoTurno.hora_inicio) return;
+        if (!clienteSeleccionado || !fechaNuevoTurno || !horaInicioElegida || !duracionElegida) return;
 
         setCreandoTurno(true);
         setErrorNuevoTurno('');
@@ -194,10 +231,10 @@ function MisCanchas() {
                 body: JSON.stringify({
                     id_cancha: canchaNuevoTurno.id_cancha,
                     id_usuario: clienteSeleccionado.id_usuario,
-                    fecha: formNuevoTurno.fecha,
-                    hora_inicio: `${formNuevoTurno.hora_inicio}:00`,
-                    minutos: formNuevoTurno.minutos,
-                    id_metodo: formNuevoTurno.id_metodo
+                    fecha: fechaNuevoTurno,
+                    hora_inicio: horaInicioElegida,
+                    minutos: duracionElegida,
+                    id_metodo: idMetodoNuevoTurno
                 })
             });
 
@@ -827,50 +864,80 @@ function MisCanchas() {
                             </div>
                         )}
 
-                        <div className="fila-form-nuevo-turno">
-                            <label>
-                                Fecha
-                                <input
-                                    type="date"
-                                    min={new Date().toISOString().slice(0, 10)}
-                                    value={formNuevoTurno.fecha}
-                                    onChange={(e) => setFormNuevoTurno((prev) => ({ ...prev, fecha: e.target.value }))}
-                                />
-                            </label>
-                            <label>
-                                Hora de inicio
-                                <input
-                                    type="time"
-                                    value={formNuevoTurno.hora_inicio}
-                                    onChange={(e) => setFormNuevoTurno((prev) => ({ ...prev, hora_inicio: e.target.value }))}
-                                />
-                            </label>
-                        </div>
+                        <label className="label-fecha-reserva">
+                            Fecha
+                            <input
+                                type="date"
+                                min={new Date().toISOString().slice(0, 10)}
+                                value={fechaNuevoTurno}
+                                onChange={(e) => setFechaNuevoTurno(e.target.value)}
+                            />
+                        </label>
 
-                        <div className="fila-form-nuevo-turno">
-                            <label>
-                                Duración
-                                <select
-                                    value={formNuevoTurno.minutos}
-                                    onChange={(e) => setFormNuevoTurno((prev) => ({ ...prev, minutos: Number(e.target.value) }))}
-                                >
-                                    <option value={60}>1 hora</option>
-                                    <option value={90}>1.5 horas</option>
-                                    <option value={120}>2 horas</option>
-                                </select>
-                            </label>
-                            <label>
-                                Método de pago
-                                <select
-                                    value={formNuevoTurno.id_metodo}
-                                    onChange={(e) => setFormNuevoTurno((prev) => ({ ...prev, id_metodo: Number(e.target.value) }))}
-                                >
-                                    <option value={1}>Efectivo</option>
-                                    <option value={2}>Transferencia</option>
-                                    <option value={3}>Tarjeta</option>
-                                </select>
-                            </label>
-                        </div>
+                        {cargandoDisponibilidad && <p className="mensaje-busqueda-cliente">Cargando horarios...</p>}
+
+                        {!cargandoDisponibilidad && fechaNuevoTurno && disponibilidadNuevoTurno.abierto === false && (
+                            <p className="mensaje-busqueda-cliente">El club no atiende ese día.</p>
+                        )}
+
+                        {!cargandoDisponibilidad && disponibilidadNuevoTurno.abierto && horasInicioDisponiblesNuevoTurno.length === 0 && (
+                            <p className="mensaje-busqueda-cliente">No quedan horarios disponibles ese día.</p>
+                        )}
+
+                        {!cargandoDisponibilidad && horasInicioDisponiblesNuevoTurno.length > 0 && (
+                            <>
+                                <p className="label-paso-horario">Hora de inicio</p>
+                                <div className="grid-horarios-reserva">
+                                    {horasInicioDisponiblesNuevoTurno.map((horaInicio) => (
+                                        <button
+                                            type="button"
+                                            key={horaInicio}
+                                            className={`btn-horario-reserva ${!algunaDuracionDisponibleNuevoTurno(horaInicio) ? 'horario-ocupado' : ''} ${horaInicioElegida === horaInicio ? 'horario-elegido' : ''}`}
+                                            disabled={!algunaDuracionDisponibleNuevoTurno(horaInicio)}
+                                            onClick={() => { setHoraInicioElegida(horaInicio); setDuracionElegida(null); }}
+                                        >
+                                            {horaInicio.slice(0, 5)}
+                                        </button>
+                                    ))}
+                                </div>
+
+                                {horaInicioElegida && (
+                                    <>
+                                        <p className="label-paso-horario">Duración</p>
+                                        <div className="grid-horarios-reserva grid-duraciones-reserva">
+                                            {[60, 90, 120].map((minutos) => {
+                                                const combo = duracionesParaInicioElegidoNuevoTurno.find((h) => h.minutos === minutos);
+                                                if (!combo) return null;
+                                                return (
+                                                    <button
+                                                        type="button"
+                                                        key={minutos}
+                                                        className={`btn-horario-reserva btn-duracion-reserva ${!combo.disponible ? 'horario-ocupado' : ''} ${duracionElegida === minutos ? 'horario-elegido' : ''}`}
+                                                        disabled={!combo.disponible}
+                                                        onClick={() => setDuracionElegida(minutos)}
+                                                    >
+                                                        <span className="duracion-principal">{minutos === 60 ? '1 hora' : `${minutos / 60} horas`}</span>
+                                                        <span className="duracion-hasta">hasta {combo.hora_fin.slice(0, 5)}</span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </>
+                                )}
+                            </>
+                        )}
+
+                        <label className="label-metodo-nuevo-turno">
+                            Método de pago
+                            <select
+                                value={idMetodoNuevoTurno}
+                                onChange={(e) => setIdMetodoNuevoTurno(Number(e.target.value))}
+                            >
+                                <option value={1}>Efectivo</option>
+                                <option value={2}>Transferencia</option>
+                                <option value={3}>Tarjeta</option>
+                            </select>
+                        </label>
 
                         {errorNuevoTurno && <p className="error-modal-cancha">{errorNuevoTurno}</p>}
 
@@ -882,7 +949,7 @@ function MisCanchas() {
                                 type="button"
                                 className="btn-modal-guardar"
                                 onClick={handleCrearTurnoManual}
-                                disabled={creandoTurno || !clienteSeleccionado || !formNuevoTurno.fecha || !formNuevoTurno.hora_inicio}
+                                disabled={creandoTurno || !clienteSeleccionado || !fechaNuevoTurno || !horaInicioElegida || !duracionElegida}
                             >
                                 {creandoTurno ? 'Creando...' : 'Crear turno'}
                             </button>

@@ -321,6 +321,113 @@
 
 .modal-nuevo-turno {
   max-width: 480px;
+  max-height: 85vh;
+  overflow-y: auto;
+}
+
+.label-fecha-reserva {
+  display: block;
+  margin-top: 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #333;
+}
+
+.label-fecha-reserva input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+.label-paso-horario {
+  margin: 14px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #444;
+}
+
+.grid-horarios-reserva {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+  gap: 8px;
+}
+
+.grid-duraciones-reserva {
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+}
+
+.btn-horario-reserva {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  background: #f5f7fa;
+  border: 1px solid #d5dbe4;
+  border-radius: 8px;
+  padding: 8px 6px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #0d3b66;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-horario-reserva:hover:not(:disabled) {
+  background: #e3f0fd;
+  border-color: #004AAD;
+}
+
+.btn-duracion-reserva {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 54px;
+}
+
+.duracion-hasta {
+  font-weight: 400;
+  font-size: 0.72rem;
+  opacity: 0.8;
+}
+
+.horario-elegido {
+  background: #004AAD;
+  border-color: #004AAD;
+  color: white;
+}
+
+.horario-ocupado {
+  background: #f0f0f0;
+  border-color: #e0e0e0;
+  color: #aaa;
+  text-decoration: line-through;
+  cursor: not-allowed;
+}
+
+.label-metodo-nuevo-turno {
+  display: block;
+  margin-top: 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #333;
+}
+
+.label-metodo-nuevo-turno select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font-size: 14px;
+  box-sizing: border-box;
+  font-family: inherit;
 }
 
 .texto-ayuda-nuevo-turno {
@@ -417,30 +524,6 @@
   font-weight: 600;
   font-size: 12.5px;
   white-space: nowrap;
-}
-
-.fila-form-nuevo-turno {
-  display: flex;
-  gap: 14px;
-  margin-top: 10px;
-}
-
-.fila-form-nuevo-turno label {
-  flex: 1;
-  margin-top: 0;
-}
-
-.fila-form-nuevo-turno input,
-.fila-form-nuevo-turno select {
-  display: block;
-  width: 100%;
-  margin-top: 6px;
-  padding: 10px 12px;
-  border: 1px solid #ccc;
-  border-radius: 8px;
-  font-size: 14px;
-  box-sizing: border-box;
-  font-family: inherit;
 }
 
 .label-motivo-baja-cancha textarea {
