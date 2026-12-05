@@ -21,6 +21,16 @@ function MisCanchas() {
     const [motivoBajaCancha, setMotivoBajaCancha] = useState('');
     const [canchaDesactivando, setCanchaDesactivando] = useState(null);
     const [motivoDesactivarCancha, setMotivoDesactivarCancha] = useState('');
+
+    // ------------------ Cargar un turno a mano (cliente que paga en el club) ------------------
+    const [canchaNuevoTurno, setCanchaNuevoTurno] = useState(null);
+    const [busquedaCliente, setBusquedaCliente] = useState('');
+    const [resultadosClientes, setResultadosClientes] = useState([]);
+    const [buscandoClientes, setBuscandoClientes] = useState(false);
+    const [clienteSeleccionado, setClienteSeleccionado] = useState(null);
+    const [formNuevoTurno, setFormNuevoTurno] = useState({ fecha: '', hora_inicio: '', minutos: 60, id_metodo: 1 });
+    const [creandoTurno, setCreandoTurno] = useState(false);
+    const [errorNuevoTurno, setErrorNuevoTurno] = useState('');
     const [guardando, setGuardando] = useState(false);
     const [errorModal, setErrorModal] = useState('');
     const [fotosConError, setFotosConError] = useState(new Set());
@@ -133,6 +143,80 @@ function MisCanchas() {
         await handleToggleEstado(canchaDesactivando, motivoDesactivarCancha.trim());
         setCanchaDesactivando(null);
         setMotivoDesactivarCancha('');
+    };
+
+    // ------------------ Cargar un turno a mano ------------------
+    const handleAbrirNuevoTurno = (cancha) => {
+        setCanchaNuevoTurno(cancha);
+        setBusquedaCliente('');
+        setResultadosClientes([]);
+        setClienteSeleccionado(null);
+        setFormNuevoTurno({ fecha: '', hora_inicio: '', minutos: 60, id_metodo: 1 });
+        setErrorNuevoTurno('');
+    };
+
+    const handleSeleccionarCliente = (cliente) => {
+        setClienteSeleccionado(cliente);
+        setBusquedaCliente('');
+        setResultadosClientes([]);
+    };
+
+    useEffect(() => {
+        if (!canchaNuevoTurno || clienteSeleccionado) return;
+        const q = busquedaCliente.trim();
+        if (q.length < 2) {
+            setResultadosClientes([]);
+            return;
+        }
+        const timer = setTimeout(async () => {
+            setBuscandoClientes(true);
+            try {
+                const res = await apiFetch(`/club/clientes/buscar-rapido?q=${encodeURIComponent(q)}`);
+                const data = await res.json();
+                if (res.ok) setResultadosClientes(Array.isArray(data) ? data : []);
+            } catch (err) {
+                console.error('Error al buscar clientes:', err);
+            } finally {
+                setBuscandoClientes(false);
+            }
+        }, 350);
+        return () => clearTimeout(timer);
+    }, [busquedaCliente, canchaNuevoTurno, clienteSeleccionado]);
+
+    const handleCrearTurnoManual = async () => {
+        if (!clienteSeleccionado || !formNuevoTurno.fecha || !formNuevoTurno.hora_inicio) return;
+
+        setCreandoTurno(true);
+        setErrorNuevoTurno('');
+        try {
+            const res = await apiFetch('/club/turnos-manual', {
+                method: 'POST',
+                body: JSON.stringify({
+                    id_cancha: canchaNuevoTurno.id_cancha,
+                    id_usuario: clienteSeleccionado.id_usuario,
+                    fecha: formNuevoTurno.fecha,
+                    hora_inicio: `${formNuevoTurno.hora_inicio}:00`,
+                    minutos: formNuevoTurno.minutos,
+                    id_metodo: formNuevoTurno.id_metodo
+                })
+            });
+
+            const data = await res.json();
+
+            if (!res.ok) {
+                setErrorNuevoTurno(data.message || 'No se pudo crear el turno');
+                return;
+            }
+
+            setCanchaNuevoTurno(null);
+            setToast({ tipo: 'exito', mensaje: 'Turno creado correctamente.' });
+
+        } catch (err) {
+            console.error('Error al crear turno manual:', err);
+            setErrorNuevoTurno('Error al conectar con el servidor');
+        } finally {
+            setCreandoTurno(false);
+        }
     };
 
     const handleGuardarEdicion = async (e) => {
@@ -451,13 +535,22 @@ function MisCanchas() {
                                     )}
                                 </div>
 
-                                <button
-                                    type="button"
-                                    className="btn-ver-turnos-principal"
-                                    onClick={() => navigate(`/mis-canchas/${cancha.id_cancha}/turnos`)}
-                                >
-                                    Ver turnos →
-                                </button>
+                                <div className="fila-botones-cancha">
+                                    <button
+                                        type="button"
+                                        className="btn-ver-turnos-principal"
+                                        onClick={() => navigate(`/mis-canchas/${cancha.id_cancha}/turnos`)}
+                                    >
+                                        Ver turnos →
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn-nuevo-turno-manual"
+                                        onClick={() => handleAbrirNuevoTurno(cancha)}
+                                    >
+                                        + Nuevo turno
+                                    </button>
+                                </div>
                             </div>
 
                         </div>
@@ -676,6 +769,121 @@ function MisCanchas() {
                                 disabled={procesandoId === canchaDesactivando.id_cancha || !motivoDesactivarCancha.trim()}
                             >
                                 {procesandoId === canchaDesactivando.id_cancha ? 'Desactivando...' : 'Sí, desactivar'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ------------------ Modal Nuevo turno manual ------------------ */}
+            {canchaNuevoTurno && (
+                <div className="overlay-modal" onClick={() => setCanchaNuevoTurno(null)}>
+                    <div className="modal-cancha modal-nuevo-turno" onClick={(e) => e.stopPropagation()}>
+                        <h3>Nuevo turno en {canchaNuevoTurno.nombre}</h3>
+                        <p className="texto-ayuda-nuevo-turno">Para cuando el cliente viene directo al club y paga ahí: el turno se crea ya confirmado, sin pasar por Mercado Pago.</p>
+
+                        {!clienteSeleccionado ? (
+                            <div className="buscador-cliente-turno">
+                                <label>
+                                    Buscar cliente (nombre, usuario, correo o teléfono)
+                                    <input
+                                        type="text"
+                                        value={busquedaCliente}
+                                        onChange={(e) => setBusquedaCliente(e.target.value)}
+                                        placeholder="Empezá a escribir..."
+                                        autoFocus
+                                    />
+                                </label>
+                                {buscandoClientes && <p className="mensaje-busqueda-cliente">Buscando...</p>}
+                                {!buscandoClientes && busquedaCliente.trim().length >= 2 && resultadosClientes.length === 0 && (
+                                    <p className="mensaje-busqueda-cliente">No se encontró ningún cliente registrado con esa búsqueda.</p>
+                                )}
+                                {resultadosClientes.length > 0 && (
+                                    <div className="lista-resultados-cliente">
+                                        {resultadosClientes.map((c) => (
+                                            <button
+                                                type="button"
+                                                key={c.id_usuario}
+                                                className="item-resultado-cliente"
+                                                onClick={() => handleSeleccionarCliente(c)}
+                                            >
+                                                <strong>{c.nombre} {c.apellido || ''}</strong>
+                                                <span>@{c.usuario} · {c.correo}{c.telefono ? ` · ${c.telefono}` : ''}</span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="cliente-elegido-turno">
+                                <div>
+                                    <strong>{clienteSeleccionado.nombre} {clienteSeleccionado.apellido || ''}</strong>
+                                    <span>@{clienteSeleccionado.usuario} · {clienteSeleccionado.correo}{clienteSeleccionado.telefono ? ` · ${clienteSeleccionado.telefono}` : ''}</span>
+                                </div>
+                                <button type="button" className="btn-cambiar-cliente" onClick={() => setClienteSeleccionado(null)}>
+                                    Cambiar
+                                </button>
+                            </div>
+                        )}
+
+                        <div className="fila-form-nuevo-turno">
+                            <label>
+                                Fecha
+                                <input
+                                    type="date"
+                                    min={new Date().toISOString().slice(0, 10)}
+                                    value={formNuevoTurno.fecha}
+                                    onChange={(e) => setFormNuevoTurno((prev) => ({ ...prev, fecha: e.target.value }))}
+                                />
+                            </label>
+                            <label>
+                                Hora de inicio
+                                <input
+                                    type="time"
+                                    value={formNuevoTurno.hora_inicio}
+                                    onChange={(e) => setFormNuevoTurno((prev) => ({ ...prev, hora_inicio: e.target.value }))}
+                                />
+                            </label>
+                        </div>
+
+                        <div className="fila-form-nuevo-turno">
+                            <label>
+                                Duración
+                                <select
+                                    value={formNuevoTurno.minutos}
+                                    onChange={(e) => setFormNuevoTurno((prev) => ({ ...prev, minutos: Number(e.target.value) }))}
+                                >
+                                    <option value={60}>1 hora</option>
+                                    <option value={90}>1.5 horas</option>
+                                    <option value={120}>2 horas</option>
+                                </select>
+                            </label>
+                            <label>
+                                Método de pago
+                                <select
+                                    value={formNuevoTurno.id_metodo}
+                                    onChange={(e) => setFormNuevoTurno((prev) => ({ ...prev, id_metodo: Number(e.target.value) }))}
+                                >
+                                    <option value={1}>Efectivo</option>
+                                    <option value={2}>Transferencia</option>
+                                    <option value={3}>Tarjeta</option>
+                                </select>
+                            </label>
+                        </div>
+
+                        {errorNuevoTurno && <p className="error-modal-cancha">{errorNuevoTurno}</p>}
+
+                        <div className="modal-cancha-botones">
+                            <button type="button" className="btn-modal-cancelar" onClick={() => setCanchaNuevoTurno(null)}>
+                                Cancelar
+                            </button>
+                            <button
+                                type="button"
+                                className="btn-modal-guardar"
+                                onClick={handleCrearTurnoManual}
+                                disabled={creandoTurno || !clienteSeleccionado || !formNuevoTurno.fecha || !formNuevoTurno.hora_inicio}
+                            >
+                                {creandoTurno ? 'Creando...' : 'Crear turno'}
                             </button>
                         </div>
                     </div>

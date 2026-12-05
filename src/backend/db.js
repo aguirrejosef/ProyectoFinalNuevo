@@ -551,7 +551,7 @@ async function enviarEmailCancelacionTurno(turno, motivo, opciones = {}) {
       </ul>
       ${canceloElCliente ? '' : `<p><b>Motivo:</b> ${motivo}</p>`}
       ${avisoContactoClub ? `
-      <p>Si pagaste una seña y querés coordinar algo al respecto, escribile directamente al club dentro de las próximas 24 horas: tiene la última palabra sobre cualquier devolución, ya que la plataforma no gestiona reembolsos de forma automática.</p>
+      <p>Si pagaste una seña y querés coordinar algo al respecto, escribile directamente al club dentro de las próximas 24 horas: tiene la última palabra sobre cualquier devolución o nuevo turno, ya que la plataforma no gestiona reembolsos de forma automática.</p>
       ` : ''}
       <p>Podés reservar un nuevo turno cuando quieras desde la plataforma.</p>
     `
@@ -1589,6 +1589,35 @@ app.get('/usuarios', verificarToken, requireRol(1, 2), async (req, res) => {
   } catch (error) {
     console.error('Error en /usuarios:', error);
     res.status(500).json({ message: 'Error del servidor' });
+  }
+});
+
+// ------------------ Búsqueda rápida de clientes para el autocompletado (turno manual) ------------------
+// A diferencia de /club/clientes-buscar (solo clientes que ya jugaron en
+// ESTE club), esta busca entre TODOS los clientes registrados en la
+// plataforma: hace falta para poder cargarle un turno a alguien que viene
+// por primera vez al club mismo, antes de que tenga ningún turno con él.
+app.get('/club/clientes/buscar-rapido', verificarToken, requireRol(1, 2), async (req, res) => {
+  const busqueda = (req.query.q || '').trim();
+  if (busqueda.length < 2) {
+    return res.json([]);
+  }
+
+  try {
+    const like = `%${busqueda}%`;
+    const [rows] = await pool.execute(
+      `SELECT id_usuario, nombre, apellido, usuario, correo, telefono
+       FROM usuarios
+       WHERE id_rol = 3 AND activo = 1
+         AND (nombre LIKE ? OR apellido LIKE ? OR usuario LIKE ? OR correo LIKE ? OR telefono LIKE ?)
+       ORDER BY nombre ASC
+       LIMIT 10`,
+      [like, like, like, like, like]
+    );
+    res.json(rows);
+  } catch (error) {
+    console.error('Error en /club/clientes/buscar-rapido:', error);
+    res.status(500).json({ message: 'Error al buscar clientes' });
   }
 });
 
@@ -4342,6 +4371,202 @@ app.post('/turnos', verificarToken, async (req, res) => {
 
   } catch (error) {
     console.error('Error al reservar turno:', error);
+    if (conn) {
+      try { await conn.rollback(); } catch (_) { /* la conexión puede haberse caído */ }
+      conn.release();
+    }
+    res.status(500).json({ message: 'Error en el servidor' });
+  }
+});
+
+// ------------------ Cargar un turno a mano (el club ya cobró en persona) ------------------
+// Para cuando un cliente se acerca directo al club y paga ahí: el turno se
+// crea ya "reservado" y con la seña Y el resto marcados como cobrados, sin
+// pasar por Mercado Pago. Reutiliza las mismas validaciones de disponibilidad
+// (transacción + FOR UPDATE) que una reserva online, para no poder pisar un
+// turno ni un bloqueo ya existente.
+app.post('/club/turnos-manual', verificarToken, requireRol(1, 2), async (req, res) => {
+  const { id_cancha, id_usuario, fecha, hora_inicio, minutos, id_metodo } = req.body;
+
+  if (!id_cancha || !id_usuario || !fecha || !hora_inicio || !minutos) {
+    return res.status(400).json({ message: 'Faltan datos obligatorios' });
+  }
+  if (!DURACIONES_TURNO_MIN.includes(Number(minutos))) {
+    return res.status(400).json({ message: 'Duración de turno inválida' });
+  }
+
+  const idMetodoFinal = [1, 2, 3].includes(Number(id_metodo)) ? Number(id_metodo) : 1; // default: efectivo
+
+  let conn;
+  try {
+    if (!(await verificarDuenoDeCancha(req, id_cancha))) {
+      return res.status(403).json({ message: 'No autorizado' });
+    }
+
+    const [clienteRows] = await pool.execute(
+      'SELECT nombre, apellido, correo FROM usuarios WHERE id_usuario = ? AND id_rol = 3 AND activo = 1',
+      [id_usuario]
+    );
+    if (clienteRows.length === 0) {
+      return res.status(404).json({ message: 'No se encontró ese cliente' });
+    }
+    const cliente = clienteRows[0];
+
+    const [fechaValida] = await pool.execute('SELECT ? >= CURDATE() AS valida', [fecha]);
+    if (!fechaValida[0].valida) {
+      return res.status(400).json({ message: 'No se puede cargar un turno en una fecha pasada' });
+    }
+
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+
+    const [canchaRows] = await conn.execute(
+      `SELECT c.estado, c.activo, c.precio, c.precio_nocturno, c.nombre AS nombre_cancha,
+              cl.id_club, cl.nombre AS nombre_club, cl.hora_inicio_nocturno
+       FROM canchas c INNER JOIN club cl ON c.id_club = cl.id_club
+       WHERE c.id_cancha = ?
+       FOR UPDATE`,
+      [id_cancha]
+    );
+
+    if (canchaRows.length === 0 || !canchaRows[0].activo) {
+      await conn.rollback();
+      conn.release();
+      return res.status(404).json({ message: 'La cancha no existe' });
+    }
+    if (canchaRows[0].estado !== 'disponible') {
+      await conn.rollback();
+      conn.release();
+      return res.status(400).json({ message: 'Esta cancha está desactivada temporalmente, reactivala antes de cargar un turno' });
+    }
+    if (!canchaRows[0].precio) {
+      await conn.rollback();
+      conn.release();
+      return res.status(400).json({ message: 'Esta cancha todavía no tiene un precio configurado' });
+    }
+
+    const idClub = canchaRows[0].id_club;
+
+    const [diaRows] = await conn.execute(
+      `SELECT hora_apertura, hora_cierre FROM club_dias_atencion WHERE id_club = ? AND numero_dia = WEEKDAY(?)`,
+      [idClub, fecha]
+    );
+    if (diaRows.length === 0) {
+      await conn.rollback();
+      conn.release();
+      return res.status(400).json({ message: 'El club no atiende ese día' });
+    }
+
+    const inicioMin = horaAMinutos(hora_inicio);
+    const finMin = inicioMin + Number(minutos);
+    const aperturaMin = horaAMinutos(diaRows[0].hora_apertura);
+    const cierreMin = horaAMinutos(diaRows[0].hora_cierre);
+
+    if (inicioMin < aperturaMin || finMin > cierreMin) {
+      await conn.rollback();
+      conn.release();
+      return res.status(400).json({ message: 'Ese horario está fuera de la atención del club' });
+    }
+
+    const horaFin = minutosAHora(finMin);
+
+    const [turnosActivos] = await conn.execute(
+      `SELECT h.hora_inicio, h.hora_fin
+       FROM turnos t
+       INNER JOIN horarios h ON t.id_horario = h.id_horario
+       INNER JOIN estados_turno et ON t.id_estado = et.id_estado
+       WHERE t.id_cancha = ? AND t.fecha = ?
+         AND et.nombre <> 'cancelado'
+         AND NOT (et.nombre = 'pendiente_pago' AND t.fecha_creacion <= NOW() - INTERVAL ? MINUTE)`,
+      [id_cancha, fecha, MINUTOS_ESPERA_PAGO]
+    );
+
+    const hayChoque = turnosActivos.some((t) =>
+      rangosSeSuperponen(inicioMin, finMin, horaAMinutos(t.hora_inicio), horaAMinutos(t.hora_fin))
+    );
+
+    if (hayChoque) {
+      await conn.rollback();
+      conn.release();
+      return res.status(409).json({ message: 'Ese horario ya está ocupado, elegí otro' });
+    }
+
+    const [bloqueos] = await conn.execute(
+      `SELECT hora_inicio, hora_fin FROM bloqueos_cancha WHERE id_cancha = ? AND fecha = ?`,
+      [id_cancha, fecha]
+    );
+    const chocaConBloqueo = bloqueos.some((b) =>
+      rangosSeSuperponen(inicioMin, finMin, horaAMinutos(b.hora_inicio), horaAMinutos(b.hora_fin))
+    );
+    if (chocaConBloqueo) {
+      await conn.rollback();
+      conn.release();
+      return res.status(409).json({ message: 'Ese horario está bloqueado, elegí otro' });
+    }
+
+    const [horarioExistente] = await conn.execute(
+      'SELECT id_horario FROM horarios WHERE id_club = ? AND hora_inicio = ? AND hora_fin = ?',
+      [idClub, hora_inicio, horaFin]
+    );
+
+    let idHorario;
+    if (horarioExistente.length > 0) {
+      idHorario = horarioExistente[0].id_horario;
+    } else {
+      const [nuevoHorario] = await conn.execute(
+        'INSERT INTO horarios (id_club, hora_inicio, hora_fin) VALUES (?, ?, ?)',
+        [idClub, hora_inicio, horaFin]
+      );
+      idHorario = nuevoHorario.insertId;
+    }
+
+    const [result] = await conn.execute(
+      `INSERT INTO turnos (id_usuario, id_cancha, id_horario, id_estado, fecha, fecha_creacion)
+       VALUES (?, ?, ?, (SELECT id_estado FROM estados_turno WHERE nombre = 'reservado'), ?, NOW())`,
+      [id_usuario, id_cancha, idHorario, fecha]
+    );
+    const idTurno = result.insertId;
+
+    const precioHora = precioPorHoraSegunHorario(
+      inicioMin,
+      canchaRows[0].precio,
+      canchaRows[0].precio_nocturno,
+      canchaRows[0].hora_inicio_nocturno
+    );
+    const precioTotal = precioHora * (Number(minutos) / 60);
+    const montoSena = Math.round(precioTotal * PORCENTAJE_SENA);
+
+    // Seña y resto ya cobrados en el club: se guarda directamente como
+    // "pagado" con resto_pagado_en ya puesto, para que quede consistente con
+    // el resto de los reportes (balance, filtro de cobro del panel).
+    await conn.execute(
+      'INSERT INTO pagos (id_turno, id_metodo, monto, estado, resto_pagado_en) VALUES (?, ?, ?, ?, NOW())',
+      [idTurno, idMetodoFinal, montoSena, 'pagado']
+    );
+
+    await conn.commit();
+    conn.release();
+    conn = undefined;
+
+    if (cliente.correo) {
+      enviarEmailConfirmacionTurno({
+        correo_cliente: cliente.correo,
+        nombre_cliente: cliente.nombre,
+        nombre_club: canchaRows[0].nombre_club,
+        nombre_cancha: canchaRows[0].nombre_cancha,
+        fecha,
+        hora_inicio,
+        hora_fin: horaFin,
+        monto_sena: montoSena
+      }).catch((error) => {
+        console.error('Error al enviar el correo de confirmación de turno manual:', error);
+      });
+    }
+
+    res.status(201).json({ message: 'Turno creado correctamente', id_turno: idTurno });
+
+  } catch (error) {
+    console.error('Error al crear turno manual:', error);
     if (conn) {
       try { await conn.rollback(); } catch (_) { /* la conexión puede haberse caído */ }
       conn.release();

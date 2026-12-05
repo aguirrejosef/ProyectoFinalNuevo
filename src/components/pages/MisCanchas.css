@@ -281,8 +281,14 @@
 
 /* Botón principal, protagonista de la tarjeta */
 
-.btn-ver-turnos-principal {
-  width: 100%;
+.fila-botones-cancha {
+  display: flex;
+  gap: 10px;
+}
+
+.btn-ver-turnos-principal,
+.btn-nuevo-turno-manual {
+  flex: 1;
   box-sizing: border-box;
   background: #004AAD;
   color: #fff;
@@ -295,14 +301,147 @@
   transition: background-color 200ms ease, transform 200ms ease;
 }
 
+.btn-nuevo-turno-manual {
+  background: #1b7a3d;
+}
+
 .btn-ver-turnos-principal:hover {
   background: #003580;
+  transform: translateY(-2px);
+}
+
+.btn-nuevo-turno-manual:hover {
+  background: #146530;
   transform: translateY(-2px);
 }
 
 /* El overlay/tarjeta/botones genéricos del modal (.overlay-modal,
    .modal-cancha, .btn-modal-*) viven en Modal/ModalConfirmacion.css, que
    este archivo importa aparte. Acá solo queda lo específico de la cancha. */
+
+.modal-nuevo-turno {
+  max-width: 480px;
+}
+
+.texto-ayuda-nuevo-turno {
+  font-size: 13px;
+  color: #777;
+  margin-top: -6px;
+}
+
+.buscador-cliente-turno input {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+.mensaje-busqueda-cliente {
+  font-size: 13px;
+  color: #888;
+  margin-top: 8px;
+}
+
+.lista-resultados-cliente {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.item-resultado-cliente {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  background: #f5f7fa;
+  border: 1px solid #e0e4ea;
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+}
+
+.item-resultado-cliente:hover {
+  background: #e3f0fd;
+  border-color: #004AAD;
+}
+
+.item-resultado-cliente strong {
+  font-size: 13.5px;
+  color: #0d3b66;
+}
+
+.item-resultado-cliente span {
+  font-size: 12px;
+  color: #777;
+}
+
+.cliente-elegido-turno {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #e3f7e9;
+  border: 1px solid #b7e3c3;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-top: 10px;
+}
+
+.cliente-elegido-turno strong {
+  display: block;
+  font-size: 13.5px;
+  color: #0d3b66;
+}
+
+.cliente-elegido-turno span {
+  font-size: 12px;
+  color: #555;
+}
+
+.btn-cambiar-cliente {
+  background: #fff;
+  border: 1px solid #1b7a3d;
+  color: #1b7a3d;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.fila-form-nuevo-turno {
+  display: flex;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.fila-form-nuevo-turno label {
+  flex: 1;
+  margin-top: 0;
+}
+
+.fila-form-nuevo-turno input,
+.fila-form-nuevo-turno select {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  font-size: 14px;
+  box-sizing: border-box;
+  font-family: inherit;
+}
 
 .label-motivo-baja-cancha textarea {
   display: block;
