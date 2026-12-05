@@ -5008,6 +5008,13 @@ app.get('/club/turnos-periodo', verificarToken, requireRol(1, 2), async (req, re
     const limite = Math.min(50, Math.max(1, parseInt(req.query.limite) || 10));
     const offset = (pagina - 1) * limite;
     const busqueda = (req.query.busqueda || '').trim();
+    const idCanchaFiltro = /^\d+$/.test(req.query.id_cancha || '') ? Number(req.query.id_cancha) : null;
+    // estado_pago es un filtro aparte del estado real del turno: mira si ya
+    // se cobró el resto en el club (pagos.resto_pagado_en), no la fecha del
+    // turno. "cancelado" sigue siendo el estado real.
+    const estadoPago = ['cancelado', 'pendiente', 'completado'].includes(req.query.estado_pago)
+      ? req.query.estado_pago
+      : null;
 
     const condiciones = ['c.id_club = ?'];
     const params = [idClub];
@@ -5024,6 +5031,19 @@ app.get('/club/turnos-periodo', verificarToken, requireRol(1, 2), async (req, re
       condiciones.push("et.nombre = 'reservado'", 't.fecha = CURDATE()');
     } else if (periodo === 'semana') {
       condiciones.push("et.nombre = 'reservado'", 'YEARWEEK(t.fecha, 1) = YEARWEEK(CURDATE(), 1)');
+    }
+
+    if (idCanchaFiltro) {
+      condiciones.push('c.id_cancha = ?');
+      params.push(idCanchaFiltro);
+    }
+
+    if (estadoPago === 'cancelado') {
+      condiciones.push("et.nombre = 'cancelado'");
+    } else if (estadoPago === 'pendiente') {
+      condiciones.push("et.nombre <> 'cancelado'", 'p.monto IS NOT NULL', 'p.resto_pagado_en IS NULL');
+    } else if (estadoPago === 'completado') {
+      condiciones.push("et.nombre <> 'cancelado'", 'p.resto_pagado_en IS NOT NULL');
     }
 
     if (busqueda) {
@@ -5046,6 +5066,7 @@ app.get('/club/turnos-periodo', verificarToken, requireRol(1, 2), async (req, re
        INNER JOIN usuarios u ON t.id_usuario = u.id_usuario
        INNER JOIN canchas c ON t.id_cancha = c.id_cancha
        INNER JOIN estados_turno et ON t.id_estado = et.id_estado
+       LEFT JOIN pagos p ON p.id_turno = t.id_turno AND p.estado = 'pagado'
        ${whereSql}`,
       params
     );
@@ -5055,7 +5076,7 @@ app.get('/club/turnos-periodo', verificarToken, requireRol(1, 2), async (req, re
       `SELECT
           t.id_turno, t.fecha,
           u.nombre, u.apellido, u.usuario, u.telefono,
-          c.nombre AS cancha,
+          c.id_cancha, c.nombre AS cancha,
           h.hora_inicio, h.hora_fin,
           et.nombre AS estado,
           p.monto AS monto_sena,

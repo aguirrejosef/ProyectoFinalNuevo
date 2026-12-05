@@ -388,6 +388,22 @@
   color: #b06a00;
 }
 
+.select-filtro-turnos {
+  padding: 8px 14px;
+  border: 1px solid #c3d3e8;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0d3b66;
+  background: #f1f4f8;
+  cursor: pointer;
+  outline: none;
+}
+
+.select-filtro-turnos:focus {
+  border-color: #004AAD;
+}
+
 .buscador-turnos-periodo {
   padding: 15px 22px;
   border: 1px solid #d5dbe4;

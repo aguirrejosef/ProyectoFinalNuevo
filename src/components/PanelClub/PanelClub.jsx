@@ -24,6 +24,9 @@ function PanelClub() {
   // Listado de turnos: por defecto TODOS (pasados, de hoy y futuros), y se
   // puede filtrar a "hoy"/"esta semana" clickeando las tarjetas de arriba.
   const [filtroTurnos, setFiltroTurnos] = useState('todos');
+  const [canchas, setCanchas] = useState([]);
+  const [filtroCancha, setFiltroCancha] = useState('');
+  const [filtroEstadoPago, setFiltroEstadoPago] = useState('');
   const [busquedaTurnosInput, setBusquedaTurnosInput] = useState('');
   const [busquedaTurnos, setBusquedaTurnos] = useState('');
   const [paginaTurnos, setPaginaTurnos] = useState(1);
@@ -64,6 +67,19 @@ function PanelClub() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    const cargarCanchas = async () => {
+      try {
+        const res = await apiFetch('/club/mis-canchas');
+        const data = await res.json();
+        if (res.ok) setCanchas(Array.isArray(data) ? data : []);
+      } catch (err) {
+        console.error('Error al cargar las canchas:', err);
+      }
+    };
+    cargarCanchas();
+  }, []);
+
   const cargarTurnosListado = useCallback(async () => {
     setCargandoTurnosListado(true);
     setErrorTurnosListado('');
@@ -75,6 +91,8 @@ function PanelClub() {
         orden: ordenTurnos
       });
       if (busquedaTurnos) params.set('busqueda', busquedaTurnos);
+      if (filtroCancha) params.set('id_cancha', filtroCancha);
+      if (filtroEstadoPago) params.set('estado_pago', filtroEstadoPago);
 
       const res = await apiFetch(`/club/turnos-periodo?${params.toString()}`);
       const data = await res.json();
@@ -96,7 +114,7 @@ function PanelClub() {
     } finally {
       setCargandoTurnosListado(false);
     }
-  }, [filtroTurnos, busquedaTurnos, paginaTurnos, ordenTurnos]);
+  }, [filtroTurnos, busquedaTurnos, paginaTurnos, ordenTurnos, filtroCancha, filtroEstadoPago]);
 
   useEffect(() => {
     cargarTurnosListado();
@@ -123,6 +141,18 @@ function PanelClub() {
   const handleCambiarOrdenTurnos = () => {
     setOrdenTurnos((actual) => (actual === 'desc' ? 'asc' : 'desc'));
     setPaginaTurnos(1);
+  };
+
+  const handleCambiarFiltroCancha = (valor) => {
+    setFiltroCancha(valor);
+    setPaginaTurnos(1);
+    setVistaTurnos('lista');
+  };
+
+  const handleCambiarFiltroEstadoPago = (valor) => {
+    setFiltroEstadoPago(valor);
+    setPaginaTurnos(1);
+    setVistaTurnos('lista');
   };
 
   const formatearHora = (hora) => (hora ? hora.slice(0, 5) : '');
@@ -397,6 +427,30 @@ function PanelClub() {
               </button>
             )}
             {vistaTurnos === 'lista' && (
+              <select
+                className="select-filtro-turnos"
+                value={filtroCancha}
+                onChange={(e) => handleCambiarFiltroCancha(e.target.value)}
+              >
+                <option value="">Todas las canchas</option>
+                {canchas.map((c) => (
+                  <option key={c.id_cancha} value={c.id_cancha}>{c.nombre}</option>
+                ))}
+              </select>
+            )}
+            {vistaTurnos === 'lista' && (
+              <select
+                className="select-filtro-turnos"
+                value={filtroEstadoPago}
+                onChange={(e) => handleCambiarFiltroEstadoPago(e.target.value)}
+              >
+                <option value="">Todos los estados</option>
+                <option value="pendiente">Pendiente de pago</option>
+                <option value="completado">Completado</option>
+                <option value="cancelado">Cancelado</option>
+              </select>
+            )}
+            {vistaTurnos === 'lista' && (
               <input
                 type="text"
                 className="buscador-turnos-periodo"
@@ -428,9 +482,15 @@ function PanelClub() {
 
             {!cargandoTurnosListado && !errorTurnosListado && turnosListado.length === 0 && (
               <p className="panel-club-vacio">
-                {filtroTurnos === 'hoy' && 'No tenés turnos reservados para hoy.'}
-                {filtroTurnos === 'semana' && 'No tenés turnos reservados esta semana.'}
-                {filtroTurnos === 'todos' && 'Todavía no tenés turnos registrados.'}
+                {(filtroCancha || filtroEstadoPago)
+                  ? 'No se encontró ningún turno con esos filtros.'
+                  : (
+                    <>
+                      {filtroTurnos === 'hoy' && 'No tenés turnos reservados para hoy.'}
+                      {filtroTurnos === 'semana' && 'No tenés turnos reservados esta semana.'}
+                      {filtroTurnos === 'todos' && 'Todavía no tenés turnos registrados.'}
+                    </>
+                  )}
               </p>
             )}
 
