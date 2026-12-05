@@ -465,12 +465,13 @@ function MisCanchas() {
                                     </span>
                                 )}
 
-                                {formatearPrecio(cancha.precio) && (
-                                    <span className="badge-precio-cancha">
-                                        {formatearPrecio(cancha.precio)}
-                                        {formatearPrecio(cancha.precio_nocturno) && ` · noche ${formatearPrecio(cancha.precio_nocturno)}`}
-                                    </span>
-                                )}
+                                {(formatearPrecio(cancha.precio) || formatearPrecio(cancha.precio_nocturno)) && (
+                                <span className="badge-precio-cancha">
+                                    {formatearPrecio(cancha.precio) && `Día ${formatearPrecio(cancha.precio)}`}
+                                    {formatearPrecio(cancha.precio) && formatearPrecio(cancha.precio_nocturno) && ' · '}
+                                    {formatearPrecio(cancha.precio_nocturno) && `Noche ${formatearPrecio(cancha.precio_nocturno)}`}
+                                </span>
+                                    )}
 
                                 <div className="tarjeta-cancha-overlay">
                                     <h3>{cancha.nombre}</h3>
