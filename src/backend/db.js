@@ -105,28 +105,12 @@ function requireRol(...rolesPermitidos) {
   };
 }
 
-// Un empleado agregado por el dueño (tabla club_empleados) opera el panel
-// como si fuera el dueño de ESE club. Esto resuelve, a partir de cualquier
-// usuario logueado, el id que hay que usar como "id_dueno" en el resto de
-// las consultas: si es un empleado, el id del dueño real; si no, su propio id
-// (o sea, los dueños de toda la vida siguen funcionando exactamente igual).
-async function idDuenoEfectivo(idUsuario) {
-  const [rows] = await pool.execute(
-    'SELECT cl.id_dueno FROM club_empleados ce INNER JOIN club cl ON ce.id_club = cl.id_club WHERE ce.id_usuario = ?',
-    [idUsuario]
-  );
-  return rows.length > 0 ? rows[0].id_dueno : idUsuario;
-}
-
 // Verifica que el club :id (o el club dueño de :id_club recibido en query/body)
-// pertenezca al usuario autenticado (o a un club donde sea empleado), salvo
-// que sea admin.
+// pertenezca al usuario autenticado, salvo que sea admin.
 async function verificarDuenoDeClub(req, idClub) {
   if (Number(req.usuario.rol) === 1) return true; // admin
   const [rows] = await pool.execute('SELECT id_dueno FROM club WHERE id_club = ?', [idClub]);
-  if (rows.length === 0) return false;
-  const idDueno = await idDuenoEfectivo(req.usuario.id);
-  return rows[0].id_dueno === idDueno;
+  return rows.length > 0 && rows[0].id_dueno === req.usuario.id;
 }
 
 // Igual que verificarDuenoDeClub, pero a partir del id de una cancha.
@@ -136,9 +120,7 @@ async function verificarDuenoDeCancha(req, idCancha) {
     'SELECT cl.id_dueno FROM canchas c INNER JOIN club cl ON c.id_club = cl.id_club WHERE c.id_cancha = ?',
     [idCancha]
   );
-  if (rows.length === 0) return false;
-  const idDueno = await idDuenoEfectivo(req.usuario.id);
-  return rows[0].id_dueno === idDueno;
+  return rows.length > 0 && rows[0].id_dueno === req.usuario.id;
 }
 
 // ------------------ Pagos (Mercado Pago) ------------------
@@ -1525,7 +1507,7 @@ app.post('/usuarios/reset-password', async (req, res) => {
 // ------------------ Obtener Usuarios según rol ------------------
 app.get('/usuarios', verificarToken, requireRol(1, 2), async (req, res) => {
   const rol = req.usuario.rol;
-  const id_usuario = Number(rol) === 1 ? req.usuario.id : await idDuenoEfectivo(req.usuario.id);
+  const id_usuario = Number(rol) === 1 ? req.usuario.id : req.usuario.id;
 
   try {
     const conn = await pool.getConnection();
@@ -1626,7 +1608,7 @@ app.get('/club/clientes/buscar-rapido', verificarToken, requireRol(1, 2), async 
 // traer todo y filtrar en el front, para que se comporte igual que el resto
 // de las listas paginadas (clubes, usuarios de admin).
 app.get('/club/clientes-buscar', verificarToken, requireRol(2), async (req, res) => {
-  const id_dueno = await idDuenoEfectivo(req.usuario.id);
+  const id_dueno = req.usuario.id;
 
   try {
     const pagina = Math.max(1, parseInt(req.query.pagina) || 1);
@@ -3046,12 +3028,11 @@ app.put('/clubes/:id/estado', verificarToken, requireRol(1), async (req, res) =>
 
 app.get('/club/mi-club', verificarToken, requireRol(2), async (req, res) => {
   try {
-    const idDueno = await idDuenoEfectivo(req.usuario.id);
     const conn = await pool.getConnection();
 
     const [rows] = await conn.execute(
       'SELECT * FROM club WHERE id_dueno = ?',
-      [idDueno]
+      [req.usuario.id]
     );
 
     conn.release();
@@ -3060,7 +3041,7 @@ app.get('/club/mi-club', verificarToken, requireRol(2), async (req, res) => {
       return res.status(404).json({ message: 'No se encontró un club para este usuario' });
     }
 
-    res.json({ ...rows[0], es_empleado: idDueno !== req.usuario.id });
+    res.json(rows[0]);
 
   } catch (error) {
     console.error('Error en /club/mi-club:', error);
@@ -3076,7 +3057,7 @@ app.get('/club/estado-pago', verificarToken, requireRol(2), async (req, res) => 
           activo, estado_suscripcion, proxima_fecha_pago, motivo_baja,
           (activo = 1 AND estado_suscripcion <> 'cancelada' AND proxima_fecha_pago IS NOT NULL AND proxima_fecha_pago < CURDATE()) AS en_mora
        FROM club WHERE id_dueno = ?`,
-      [await idDuenoEfectivo(req.usuario.id)]
+      [req.usuario.id]
     );
 
     if (rows.length === 0) {
@@ -3582,107 +3563,6 @@ app.delete('/club/servicios/:id', verificarToken, requireRol(1, 2), async (req, 
 });
 
 
-// ------------------ Empleados del club (multi-usuario) ------------------
-// Solo el dueño real (no un empleado) puede gestionar la lista de empleados,
-// para que un empleado no pueda agregar o sacar a otros.
-app.get('/club/empleados', verificarToken, requireRol(2), async (req, res) => {
-  try {
-    const [clubRows] = await pool.execute('SELECT id_club FROM club WHERE id_dueno = ?', [req.usuario.id]);
-    if (clubRows.length === 0) {
-      return res.status(403).json({ message: 'Los empleados no pueden gestionar la lista de empleados' });
-    }
-
-    const [rows] = await pool.execute(
-      `SELECT u.id_usuario, u.usuario, u.nombre, u.apellido, u.correo
-       FROM club_empleados ce INNER JOIN usuarios u ON ce.id_usuario = u.id_usuario
-       WHERE ce.id_club = ? ORDER BY u.usuario ASC`,
-      [clubRows[0].id_club]
-    );
-
-    res.json(rows);
-  } catch (error) {
-    console.error('Error en /club/empleados:', error);
-    res.status(500).json({ message: 'Error al obtener los empleados' });
-  }
-});
-
-app.post('/club/empleados', verificarToken, requireRol(2), async (req, res) => {
-  const { nombre, usuario, correo, password } = req.body;
-
-  if (!nombre || !usuario || !correo || !password) {
-    return res.status(400).json({ message: 'Faltan datos obligatorios' });
-  }
-  if (password.length < 6) {
-    return res.status(400).json({ message: 'La contraseña debe tener al menos 6 caracteres' });
-  }
-
-  try {
-    const [clubRows] = await pool.execute('SELECT id_club FROM club WHERE id_dueno = ?', [req.usuario.id]);
-    if (clubRows.length === 0) {
-      return res.status(403).json({ message: 'Los empleados no pueden agregar otros empleados' });
-    }
-
-    const conn = await pool.getConnection();
-
-    const [existentes] = await conn.execute(
-      'SELECT usuario, correo FROM usuarios WHERE usuario = ? OR correo = ?',
-      [usuario, correo]
-    );
-    if (existentes.length > 0) {
-      conn.release();
-      const usuarioDuplicado = existentes.some((u) => u.usuario === usuario);
-      return res.status(400).json({
-        message: usuarioDuplicado ? 'El nombre de usuario ya está en uso' : 'El correo ya está registrado',
-        campo: usuarioDuplicado ? 'usuario' : 'correo'
-      });
-    }
-
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    const [result] = await conn.execute(
-      'INSERT INTO usuarios (nombre, usuario, correo, password, metodo_registro, id_rol) VALUES (?, ?, ?, ?, ?, ?)',
-      [nombre, usuario, correo, hashedPassword, 'manual', 2]
-    );
-
-    await conn.execute(
-      'INSERT INTO club_empleados (id_usuario, id_club) VALUES (?, ?)',
-      [result.insertId, clubRows[0].id_club]
-    );
-
-    conn.release();
-
-    res.status(201).json({ id_usuario: result.insertId, nombre, usuario, correo });
-  } catch (error) {
-    console.error('Error al agregar empleado:', error);
-    res.status(500).json({ message: 'Error en el servidor' });
-  }
-});
-
-app.delete('/club/empleados/:id', verificarToken, requireRol(2), async (req, res) => {
-  const { id } = req.params;
-  try {
-    const [clubRows] = await pool.execute('SELECT id_club FROM club WHERE id_dueno = ?', [req.usuario.id]);
-    if (clubRows.length === 0) {
-      return res.status(403).json({ message: 'Los empleados no pueden quitar empleados' });
-    }
-
-    const [empleadoRows] = await pool.execute(
-      'SELECT id_club FROM club_empleados WHERE id_usuario = ?',
-      [id]
-    );
-    if (empleadoRows.length === 0 || empleadoRows[0].id_club !== clubRows[0].id_club) {
-      return res.status(404).json({ message: 'Empleado no encontrado' });
-    }
-
-    await pool.execute('DELETE FROM club_empleados WHERE id_usuario = ?', [id]);
-    res.json({ message: 'Empleado eliminado correctamente' });
-  } catch (error) {
-    console.error('Error al eliminar empleado:', error);
-    res.status(500).json({ message: 'Error en el servidor' });
-  }
-});
-
-
  // LIMITE_CANCHAS_POR_PLAN (tope de canchas ACTIVAS por plan) se carga en
  // memoria desde la tabla `planes` — ver cargarPlanesEnMemoria() más arriba.
 
@@ -3785,7 +3665,7 @@ app.get('/club/canchas', async (req, res) => {
 // turnos), no que desaparezcan sin dejar rastro.
 app.get('/club/mis-canchas', verificarToken, requireRol(2), async (req, res) => {
   try {
-    const [clubRows] = await pool.execute('SELECT id_club FROM club WHERE id_dueno = ?', [await idDuenoEfectivo(req.usuario.id)]);
+    const [clubRows] = await pool.execute('SELECT id_club FROM club WHERE id_dueno = ?', [req.usuario.id]);
 
     if (clubRows.length === 0) {
       return res.status(404).json({ message: 'No se encontró un club para este usuario' });
@@ -4935,7 +4815,7 @@ app.delete('/bloqueos/:id', verificarToken, requireRol(1, 2), async (req, res) =
 
 app.get('/club/turnos-cliente', verificarToken, requireRol(1, 2), async (req, res) => {
   const { id_usuario } = req.query;
-  const idDueno = Number(req.usuario.rol) === 1 ? req.query.id_dueno : await idDuenoEfectivo(req.usuario.id);
+  const idDueno = Number(req.usuario.rol) === 1 ? req.query.id_dueno : req.usuario.id;
 
   if (!id_usuario || !idDueno) {
     return res.status(400).json({ message: 'Faltan datos' });
@@ -4972,7 +4852,7 @@ app.get('/club/turnos-cliente', verificarToken, requireRol(1, 2), async (req, re
 });
 
 app.get('/club/resumen', verificarToken, requireRol(1, 2), async (req, res) => {
-  const id_dueno = Number(req.usuario.rol) === 1 ? req.query.id_dueno : await idDuenoEfectivo(req.usuario.id);
+  const id_dueno = Number(req.usuario.rol) === 1 ? req.query.id_dueno : req.usuario.id;
 
   if (!id_dueno) {
     return res.status(400).json({ error: 'Falta id_dueno' });
@@ -5073,7 +4953,7 @@ app.get('/club/resumen', verificarToken, requireRol(1, 2), async (req, res) => {
 // Cuenta turnos 'reservado' y 'completado' (no cancelados ni pendiente_pago,
 // que todavía no se confirmaron).
 app.get('/club/estadisticas-ocupacion', verificarToken, requireRol(1, 2), async (req, res) => {
-  const id_dueno = Number(req.usuario.rol) === 1 ? req.query.id_dueno : await idDuenoEfectivo(req.usuario.id);
+  const id_dueno = Number(req.usuario.rol) === 1 ? req.query.id_dueno : req.usuario.id;
 
   if (!id_dueno) {
     return res.status(400).json({ error: 'Falta id_dueno' });
@@ -5188,7 +5068,7 @@ async function obtenerBalanceMensualClub(idClub) {
 }
 
 app.get('/club/balance-mensual', verificarToken, requireRol(1, 2), async (req, res) => {
-  const id_dueno = Number(req.usuario.rol) === 1 ? req.query.id_dueno : await idDuenoEfectivo(req.usuario.id);
+  const id_dueno = Number(req.usuario.rol) === 1 ? req.query.id_dueno : req.usuario.id;
 
   if (!id_dueno) {
     return res.status(400).json({ error: 'Falta id_dueno' });
@@ -5216,7 +5096,7 @@ app.get('/club/balance-mensual', verificarToken, requireRol(1, 2), async (req, r
 
 // ------------------ Balance mensual del club, en Excel real (con formato y data bars) ------------------
 app.get('/club/balance-mensual/excel', verificarToken, requireRol(1, 2), async (req, res) => {
-  const id_dueno = Number(req.usuario.rol) === 1 ? req.query.id_dueno : await idDuenoEfectivo(req.usuario.id);
+  const id_dueno = Number(req.usuario.rol) === 1 ? req.query.id_dueno : req.usuario.id;
 
   if (!id_dueno) {
     return res.status(400).json({ error: 'Falta id_dueno' });
@@ -5336,7 +5216,7 @@ app.get('/club/balance-mensual/excel', verificarToken, requireRol(1, 2), async (
 // La semana es lunes a domingo (YEARWEEK con modo 1), igual que turnos_semana
 // de /club/resumen.
 app.get('/club/turnos-periodo', verificarToken, requireRol(1, 2), async (req, res) => {
-  const id_dueno = Number(req.usuario.rol) === 1 ? req.query.id_dueno : await idDuenoEfectivo(req.usuario.id);
+  const id_dueno = Number(req.usuario.rol) === 1 ? req.query.id_dueno : req.usuario.id;
 
   if (!id_dueno) {
     return res.status(400).json({ message: 'Falta id_dueno' });
@@ -5456,7 +5336,7 @@ app.get('/club/turnos-periodo', verificarToken, requireRol(1, 2), async (req, re
 
 // ------------------ Cantidad de turnos por día, para pintar el calendario ------------------
 app.get('/club/turnos-calendario', verificarToken, requireRol(1, 2), async (req, res) => {
-  const id_dueno = Number(req.usuario.rol) === 1 ? req.query.id_dueno : await idDuenoEfectivo(req.usuario.id);
+  const id_dueno = Number(req.usuario.rol) === 1 ? req.query.id_dueno : req.usuario.id;
 
   if (!id_dueno) {
     return res.status(400).json({ message: 'Falta id_dueno' });
@@ -5667,7 +5547,7 @@ app.get('/club/resumen-descargable/excel', verificarToken, requireRol(2), async 
   const { periodo } = req.query; // 'mes' | 'anio' | 'todo'
 
   try {
-    const [clubRows] = await pool.query('SELECT id_club, nombre FROM club WHERE id_dueno = ?', [await idDuenoEfectivo(req.usuario.id)]);
+    const [clubRows] = await pool.query('SELECT id_club, nombre FROM club WHERE id_dueno = ?', [req.usuario.id]);
     if (clubRows.length === 0) {
       return res.status(404).json({ message: 'No se encontró un club para este usuario' });
     }
@@ -6051,7 +5931,7 @@ app.put('/turnos/:id/cancelar', verificarToken, async (req, res) => {
     const turno = turnoRows[0];
     const { id_usuario: idUsuarioTurno, id_dueno: idDuenoClub } = turno;
     const esElCliente = req.usuario.id === idUsuarioTurno;
-    const esDueno = Number(req.usuario.rol) === 1 || esElCliente || (await idDuenoEfectivo(req.usuario.id)) === idDuenoClub;
+    const esDueno = Number(req.usuario.rol) === 1 || esElCliente || req.usuario.id === idDuenoClub;
 
     if (!esDueno) {
       return res.status(403).json({ message: 'No autorizado' });
@@ -6318,7 +6198,7 @@ app.put('/turnos/:id/marcar-resto-pagado', verificarToken, requireRol(1, 2), asy
     }
 
     const turno = turnoRows[0];
-    const esDueno = Number(req.usuario.rol) === 1 || (await idDuenoEfectivo(req.usuario.id)) === turno.id_dueno;
+    const esDueno = Number(req.usuario.rol) === 1 || req.usuario.id === turno.id_dueno;
 
     if (!esDueno) {
       return res.status(403).json({ message: 'No autorizado' });
