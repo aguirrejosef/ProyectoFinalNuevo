@@ -1029,7 +1029,6 @@ app.post('/usuarios/registro-club', async (req, res) => {
     nombre,
     apellido,
     dni,
-    telefonoDueno,
     nroTitular,
     provincia,
     localidad,
@@ -1041,7 +1040,7 @@ app.post('/usuarios/registro-club', async (req, res) => {
     plan
   } = req.body;
 
-  if (!nombreClub || !nombre || !apellido || !dni || !telefonoDueno || !correo || !usuario || !password || !canchas) {
+  if (!nombreClub || !nombre || !apellido || !dni || !nroTitular || !correo || !usuario || !password || !canchas) {
     return res.status(400).json({ message: 'Faltan datos obligatorios' });
   }
 
@@ -1076,7 +1075,7 @@ app.post('/usuarios/registro-club', async (req, res) => {
       `INSERT INTO registros_club_pendientes
         (nombre_club, nombre, apellido, dni, telefono, nro_titular, provincia, localidad, direccion, correo, usuario, password_hash, canchas, plan, estado)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendiente')`,
-      [nombreClub, nombre, apellido, dni, telefonoDueno, nroTitular, provincia, localidad, direccion, correo, usuario, hashedPassword, parseInt(canchas), planElegido]
+      [nombreClub, nombre, apellido, dni, nroTitular, nroTitular, provincia, localidad, direccion, correo, usuario, hashedPassword, parseInt(canchas), planElegido]
     );
     const idRegistro = pendienteResult.insertId;
 

@@ -24,7 +24,6 @@ function FormRegistro() {
   const [nombre, setNombre] = useState('');
   const [apellido, setApellido] = useState('');
   const [dni, setDni] = useState('');
-  const [telefonoDueno, setTelefonoDueno] = useState('');
   const [telefono, setTelefono] = useState('');
   const [provincia, setProvincia] = useState('');
   const [localidad, setLocalidad] = useState('');
@@ -57,7 +56,6 @@ function FormRegistro() {
       nombre &&
       apellido &&
       dni &&
-      telefonoDueno &&
       telefono &&
       provincia&&
       localidad &&
@@ -68,7 +66,7 @@ function FormRegistro() {
       password;
 
     setIsSubmitDisabled(!isFormValid);
-  }, [nombreClub, nombre, apellido, dni, telefonoDueno, telefono, provincia, localidad, direccion, correo, canchas, usuario, password]);
+  }, [nombreClub, nombre, apellido, dni, telefono, provincia, localidad, direccion, correo, canchas, usuario, password]);
  
   // Envío del formulario
   const handleSubmit = async (e) => {
@@ -91,8 +89,7 @@ function FormRegistro() {
       nombre,
       apellido,
       dni,
-      telefonoDueno,
-      nroTitular: telefono, // backend espera nroTitular como telefono
+      nroTitular: telefono, // backend espera nroTitular como telefono; se usa como teléfono del club y del dueño
       provincia,
       localidad,
       direccion,
@@ -177,16 +174,6 @@ function FormRegistro() {
             type="text"
             value={dni}
             onChange={(e) => setDni(e.target.value)}
-            required
-          />
-        </div>
-
-        <div className="form-group">
-          <label>Teléfono del dueño:</label>
-          <input
-            type="text"
-            value={telefonoDueno}
-            onChange={(e) => setTelefonoDueno(e.target.value)}
             required
           />
         </div>
