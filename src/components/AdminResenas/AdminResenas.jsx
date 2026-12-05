@@ -72,24 +72,34 @@ function AdminResenas() {
     return new Date(fecha).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
   };
 
-  const handleEliminar = async (motivo) => {
-    if (!resenaEnConfirmacion) return;
-    setProcesandoId(resenaEnConfirmacion.id_resena);
+  const handleCambiarEstado = async (resena, nuevoActivo) => {
+    setProcesandoId(resena.id_resena);
     try {
-      const res = await apiFetch(`/resenas/${resenaEnConfirmacion.id_resena}`, { method: 'DELETE' });
+      const res = await apiFetch(`/admin/resenas/${resena.id_resena}/estado`, {
+        method: 'PUT',
+        body: JSON.stringify({ activo: nuevoActivo })
+      });
       if (res.ok) {
         await cargar();
-        setToast({ tipo: 'exito', mensaje: 'Reseña eliminada correctamente.' });
+        setToast({ tipo: 'exito', mensaje: nuevoActivo ? 'Reseña reactivada.' : 'Reseña dada de baja correctamente.' });
       } else {
         const data = await res.json().catch(() => ({}));
-        setToast({ tipo: 'error', mensaje: data.message || 'No se pudo eliminar la reseña' });
+        setToast({ tipo: 'error', mensaje: data.message || 'No se pudo cambiar el estado de la reseña' });
       }
     } catch (err) {
-      console.error('Error al eliminar reseña:', err);
+      console.error('Error al cambiar estado de reseña:', err);
       setToast({ tipo: 'error', mensaje: 'Ocurrió un error al conectar con el servidor' });
     } finally {
       setProcesandoId(null);
       setResenaEnConfirmacion(null);
+    }
+  };
+
+  const handleClickEstado = (resena) => {
+    if (resena.activo === 0) {
+      handleCambiarEstado(resena, 1); // reactivar: directo, sin confirmación
+    } else {
+      setResenaEnConfirmacion(resena); // dar de baja: pide confirmación antes
     }
   };
 
@@ -125,12 +135,15 @@ function AdminResenas() {
                 <th className="centrado">Puntuación</th>
                 <th>Comentario</th>
                 <th>Fecha</th>
+                <th className="centrado">Estado</th>
                 <th className="centrado">Acciones</th>
               </tr>
             </thead>
             <tbody>
-              {resenas.map((r) => (
-                <tr key={r.id_resena}>
+              {resenas.map((r) => {
+                const estaActiva = r.activo !== 0;
+                return (
+                <tr key={r.id_resena} className={!estaActiva ? 'fila-resena-baja' : ''}>
                   <td><strong>{r.nombre_club}</strong></td>
                   <td>
                     {r.nombre_cliente ? `${r.nombre_cliente} ${r.apellido_cliente || ''}` : r.usuario}
@@ -140,17 +153,23 @@ function AdminResenas() {
                   <td className="celda-comentario-resena">{r.comentario || <span className="dato-secundario">Sin comentario</span>}</td>
                   <td>{formatearFecha(r.fecha)}</td>
                   <td className="centrado">
+                    <span className={`badge-estado-resena ${estaActiva ? 'badge-estado-resena-activa' : 'badge-estado-resena-baja'}`}>
+                      {estaActiva ? 'Activa' : 'De baja'}
+                    </span>
+                  </td>
+                  <td className="centrado">
                     <button
                       type="button"
-                      className="btn-accion-tabla btn-accion-baja"
+                      className={`btn-accion-tabla ${estaActiva ? 'btn-accion-baja' : 'btn-accion-reactivar'}`}
                       disabled={procesandoId === r.id_resena}
-                      onClick={() => setResenaEnConfirmacion(r)}
+                      onClick={() => handleClickEstado(r)}
                     >
-                      {procesandoId === r.id_resena ? 'Eliminando...' : 'Eliminar'}
+                      {procesandoId === r.id_resena ? 'Procesando...' : (estaActiva ? 'Dar de baja' : 'Reactivar')}
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -167,9 +186,9 @@ function AdminResenas() {
       {resenaEnConfirmacion && (
         <ModalBaja
           show={!!resenaEnConfirmacion}
-          onAccept={handleEliminar}
+          onAccept={() => handleCambiarEstado(resenaEnConfirmacion, 0)}
           onCancel={() => setResenaEnConfirmacion(null)}
-          mensaje={`¿Eliminar la reseña de @${resenaEnConfirmacion.usuario} en ${resenaEnConfirmacion.nombre_club}? Esta acción no se puede deshacer.`}
+          mensaje={`¿Dar de baja la reseña de @${resenaEnConfirmacion.usuario} en ${resenaEnConfirmacion.nombre_club}? Va a dejar de verse en la página del club hasta que la reactives.`}
           procesando={procesandoId === resenaEnConfirmacion.id_resena}
         />
       )}

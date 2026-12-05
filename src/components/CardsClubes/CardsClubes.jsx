@@ -3,6 +3,8 @@ import './CardsClubes.css';
 import Card from '../Card/Card';
 import { apiFetch } from '../../api';
 
+const POR_PAGINA = 12;
+
 const ClubList = () => {
   const [clubes, setClubes] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -10,6 +12,7 @@ const ClubList = () => {
   const [busqueda, setBusqueda] = useState('');
   const [favoritos, setFavoritos] = useState(new Set());
   const [soloFavoritos, setSoloFavoritos] = useState(false);
+  const [pagina, setPagina] = useState(1);
 
   const esCliente = Number(localStorage.getItem('rol')) === 3;
 
@@ -47,6 +50,10 @@ const ClubList = () => {
     };
     fetchFavoritos();
   }, [esCliente]);
+
+  useEffect(() => {
+    setPagina(1);
+  }, [busqueda, soloFavoritos]);
 
   const handleToggleFavorito = async (idClub, nuevoValor) => {
     // Optimista: se ve el cambio al toque, y se revierte solo si falla el pedido.
@@ -88,6 +95,10 @@ const ClubList = () => {
     clubesFiltrados = clubesFiltrados.filter((club) => favoritos.has(club.id_club));
   }
 
+  const totalPaginas = Math.max(1, Math.ceil(clubesFiltrados.length / POR_PAGINA));
+  const paginaActual = Math.min(pagina, totalPaginas);
+  const clubesPagina = clubesFiltrados.slice((paginaActual - 1) * POR_PAGINA, paginaActual * POR_PAGINA);
+
   return (
     <div className="club-list-contenedor">
       <div className="club-list-buscador">
@@ -114,25 +125,39 @@ const ClubList = () => {
           {soloFavoritos ? 'Todavía no marcaste ningún club como favorito.' : `No encontramos ningún club con "${busqueda}".`}
         </p>
       ) : (
-        <div className="club-list">
-          {clubesFiltrados.map((club) => (
-            <Card
-              key={club.id_club}
-              id={club.id_club}
-              imagen={club.foto_dueno || '/imagenes/padel.jpg'}
-              titulo={club.nombre}
-              direccion={club.direccion}
-              localidad={club.localidad}
-              telefono={club.telefono}
-              cantidadCanchas={club.cantidad_canchas}
-              precioDesde={club.precio_desde}
-              promedioResenas={club.promedio_resenas}
-              esFavorito={favoritos.has(club.id_club)}
-              onToggleFavorito={esCliente ? handleToggleFavorito : undefined}
-              cantidadResenas={club.cantidad_resenas}
-            />
-          ))}
-        </div>
+        <>
+          <div className="club-list">
+            {clubesPagina.map((club) => (
+              <Card
+                key={club.id_club}
+                id={club.id_club}
+                imagen={club.foto_dueno || '/imagenes/padel.jpg'}
+                titulo={club.nombre}
+                direccion={club.direccion}
+                localidad={club.localidad}
+                telefono={club.telefono}
+                cantidadCanchas={club.cantidad_canchas}
+                precioDesde={club.precio_desde}
+                promedioResenas={club.promedio_resenas}
+                esFavorito={favoritos.has(club.id_club)}
+                onToggleFavorito={esCliente ? handleToggleFavorito : undefined}
+                cantidadResenas={club.cantidad_resenas}
+              />
+            ))}
+          </div>
+
+          {totalPaginas > 1 && (
+            <div className="club-list-paginado">
+              <button type="button" disabled={paginaActual <= 1} onClick={() => setPagina((p) => p - 1)}>
+                ‹ Anterior
+              </button>
+              <span>Página {paginaActual} de {totalPaginas} ({clubesFiltrados.length} clubes)</span>
+              <button type="button" disabled={paginaActual >= totalPaginas} onClick={() => setPagina((p) => p + 1)}>
+                Siguiente ›
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

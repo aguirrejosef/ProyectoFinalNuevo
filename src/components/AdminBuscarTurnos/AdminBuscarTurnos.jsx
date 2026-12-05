@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import './AdminBuscarTurnos.css';
 import { apiFetch } from '../../api';
+import AdminCalendarioTurnos from './AdminCalendarioTurnos';
 
 const LIMITE = 10;
 
@@ -22,6 +23,7 @@ function AdminBuscarTurnos() {
 
   const [busquedaInput, setBusquedaInput] = useState('');
   const [busqueda, setBusqueda] = useState('');
+  const [vista, setVista] = useState('lista');
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -93,8 +95,22 @@ function AdminBuscarTurnos() {
 
   return (
     <div className="contenedor-lista-admin">
-      <h1 className="titulo-tabla-admin">Buscar Turno / Pago</h1>
+      <div className="encabezado-admin-turnos">
+        <h1 className="titulo-tabla-admin">Buscar Turno / Pago</h1>
+        <div className="toggle-vista-turnos-admin">
+          <button type="button" className={vista === 'lista' ? 'activo' : ''} onClick={() => setVista('lista')}>
+            Lista
+          </button>
+          <button type="button" className={vista === 'calendario' ? 'activo' : ''} onClick={() => setVista('calendario')}>
+            Calendario
+          </button>
+        </div>
+      </div>
 
+      {vista === 'calendario' ? (
+        <AdminCalendarioTurnos />
+      ) : (
+      <>
       <div className="controles-lista-admin">
         <input
           type="text"
@@ -173,6 +189,8 @@ function AdminBuscarTurnos() {
           <span>Página {pagina} de {totalPaginas} ({total} turnos)</span>
           <button type="button" disabled={pagina >= totalPaginas} onClick={() => setPagina((p) => p + 1)}>Siguiente ›</button>
         </div>
+      )}
+      </>
       )}
     </div>
   );

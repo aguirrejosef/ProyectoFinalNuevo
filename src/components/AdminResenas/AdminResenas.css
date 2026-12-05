@@ -134,9 +134,37 @@
   color: white;
 }
 
+.btn-accion-reactivar {
+  background: #1b7a3d;
+  color: white;
+}
+
 .btn-accion-tabla:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+.fila-resena-baja {
+  opacity: 0.7;
+}
+
+.badge-estado-resena {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 12px;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+
+.badge-estado-resena-activa {
+  background: #e3f7e9;
+  color: #1b7a3d;
+}
+
+.badge-estado-resena-baja {
+  background: #e0e0e0;
+  color: #4a4a4a;
 }
 
 .paginado-lista-admin {

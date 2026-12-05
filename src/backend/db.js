@@ -1850,8 +1850,8 @@ app.get('/clubes/populares', async (req, res) => {
         u.usuario AS dueno, u.foto AS foto_dueno,
         (SELECT COUNT(*) FROM canchas ca WHERE ca.id_club = c.id_club AND ca.activo = 1) AS cantidad_canchas,
         (SELECT MIN(ca.precio) FROM canchas ca WHERE ca.id_club = c.id_club AND ca.precio IS NOT NULL AND ca.activo = 1) AS precio_desde,
-        (SELECT ROUND(AVG(r.puntuacion), 1) FROM resenas r WHERE r.id_club = c.id_club) AS promedio_resenas,
-        (SELECT COUNT(*) FROM resenas r WHERE r.id_club = c.id_club) AS cantidad_resenas,
+        (SELECT ROUND(AVG(r.puntuacion), 1) FROM resenas r WHERE r.id_club = c.id_club AND r.activo = 1) AS promedio_resenas,
+        (SELECT COUNT(*) FROM resenas r WHERE r.id_club = c.id_club AND r.activo = 1) AS cantidad_resenas,
         (
           SELECT COUNT(*)
           FROM turnos t
@@ -1884,8 +1884,8 @@ app.get('/clubes', async (req, res) => {
         u.usuario AS dueno, u.foto AS foto_dueno,
         (SELECT COUNT(*) FROM canchas ca WHERE ca.id_club = c.id_club AND ca.activo = 1) AS cantidad_canchas,
         (SELECT MIN(ca.precio) FROM canchas ca WHERE ca.id_club = c.id_club AND ca.precio IS NOT NULL AND ca.activo = 1) AS precio_desde,
-        (SELECT ROUND(AVG(r.puntuacion), 1) FROM resenas r WHERE r.id_club = c.id_club) AS promedio_resenas,
-        (SELECT COUNT(*) FROM resenas r WHERE r.id_club = c.id_club) AS cantidad_resenas
+        (SELECT ROUND(AVG(r.puntuacion), 1) FROM resenas r WHERE r.id_club = c.id_club AND r.activo = 1) AS promedio_resenas,
+        (SELECT COUNT(*) FROM resenas r WHERE r.id_club = c.id_club AND r.activo = 1) AS cantidad_resenas
       FROM club c
       LEFT JOIN usuarios u ON c.id_dueno = u.id_usuario
       WHERE c.activo = 1
@@ -1948,8 +1948,8 @@ app.get('/clubes/:id', async (req, res) => {
         u.usuario AS dueno, u.foto AS foto_dueno,
         (SELECT COUNT(*) FROM canchas ca WHERE ca.id_club = c.id_club AND ca.activo = 1) AS cantidad_canchas,
         (SELECT MIN(ca.precio) FROM canchas ca WHERE ca.id_club = c.id_club AND ca.precio IS NOT NULL AND ca.activo = 1) AS precio_desde,
-        (SELECT ROUND(AVG(r.puntuacion), 1) FROM resenas r WHERE r.id_club = c.id_club) AS promedio_resenas,
-        (SELECT COUNT(*) FROM resenas r WHERE r.id_club = c.id_club) AS cantidad_resenas
+        (SELECT ROUND(AVG(r.puntuacion), 1) FROM resenas r WHERE r.id_club = c.id_club AND r.activo = 1) AS promedio_resenas,
+        (SELECT COUNT(*) FROM resenas r WHERE r.id_club = c.id_club AND r.activo = 1) AS cantidad_resenas
       FROM club c
       LEFT JOIN usuarios u ON c.id_dueno = u.id_usuario
       WHERE c.id_club = ? AND c.activo = 1`,
@@ -1978,7 +1978,7 @@ app.get('/clubes/:id/resenas', async (req, res) => {
               u.nombre, u.apellido, u.usuario, u.foto
        FROM resenas r
        INNER JOIN usuarios u ON r.id_usuario = u.id_usuario
-       WHERE r.id_club = ?
+       WHERE r.id_club = ? AND r.activo = 1
        ORDER BY r.fecha DESC
        LIMIT 50`,
       [id]
@@ -2126,7 +2126,7 @@ app.get('/admin/resenas', verificarToken, requireRol(1), async (req, res) => {
     const total = totalRows[0].total;
 
     const [rows] = await pool.query(
-      `SELECT r.id_resena, r.puntuacion, r.comentario, r.fecha,
+      `SELECT r.id_resena, r.puntuacion, r.comentario, r.fecha, r.activo,
               cl.id_club, cl.nombre AS nombre_club,
               u.id_usuario, u.usuario, u.nombre AS nombre_cliente, u.apellido AS apellido_cliente
        FROM resenas r
@@ -2151,6 +2151,31 @@ app.get('/admin/resenas', verificarToken, requireRol(1), async (req, res) => {
   }
 });
 
+// ------------------ Dar de baja / reactivar una reseña (solo admin) ------------------
+// Baja lógica, igual que el resto de la plataforma: la reseña no se borra,
+// solo deja de mostrarse en la página pública del club (ni cuenta en su
+// promedio/cantidad), pero el admin la sigue viendo en este listado por si
+// hace falta reactivarla.
+app.put('/admin/resenas/:id/estado', verificarToken, requireRol(1), async (req, res) => {
+  const { id } = req.params;
+  const { activo } = req.body;
+
+  if (activo !== 0 && activo !== 1) {
+    return res.status(400).json({ message: 'El estado debe ser 0 o 1' });
+  }
+
+  try {
+    const [result] = await pool.execute('UPDATE resenas SET activo = ? WHERE id_resena = ?', [activo, id]);
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: 'Reseña no encontrada' });
+    }
+    res.json({ message: activo ? 'Reseña reactivada' : 'Reseña dada de baja' });
+  } catch (error) {
+    console.error('Error al cambiar el estado de la reseña:', error);
+    res.status(500).json({ message: 'Error en el servidor' });
+  }
+});
+
 // ------------------ Buscar un turno/pago puntual en toda la plataforma (solo admin) ------------------
 // Antes no había forma de ubicar un turno si un cliente reclamaba algo (ej.
 // "me cobraron y no me aparece la reserva"): había que pedirle el ID de
@@ -2163,9 +2188,17 @@ app.get('/admin/turnos/buscar', verificarToken, requireRol(1), async (req, res) 
     const limite = Math.min(50, Math.max(1, parseInt(req.query.limite) || 10));
     const offset = (pagina - 1) * limite;
     const busqueda = (req.query.busqueda || '').trim();
+    const fecha = /^\d{4}-\d{2}-\d{2}$/.test(req.query.fecha || '') ? req.query.fecha : null;
 
     const condiciones = [];
     const params = [];
+
+    // La vista calendario manda una fecha puntual: se muestran todos los
+    // turnos de ese día sin importar el estado (igual que en el panel de club).
+    if (fecha) {
+      condiciones.push('t.fecha = ?');
+      params.push(fecha);
+    }
 
     if (busqueda) {
       const like = `%${busqueda}%`;
@@ -2222,6 +2255,40 @@ app.get('/admin/turnos/buscar', verificarToken, requireRol(1), async (req, res) 
   } catch (error) {
     console.error('Error en /admin/turnos/buscar:', error);
     res.status(500).json({ message: 'Error al buscar turnos' });
+  }
+});
+
+// ------------------ Cantidad de turnos por día, toda la plataforma (para el calendario del admin) ------------------
+app.get('/admin/turnos-calendario', verificarToken, requireRol(1), async (req, res) => {
+  const anio = parseInt(req.query.anio);
+  const mes = parseInt(req.query.mes); // 1-12
+
+  if (!anio || !mes || mes < 1 || mes > 12) {
+    return res.status(400).json({ message: 'Falta año/mes válidos' });
+  }
+
+  try {
+    // No contamos los cancelados: ese numerito es "cuántos turnos reales hay
+    // ese día", y un turno cancelado ya no ocupa el horario.
+    const [rows] = await pool.execute(
+      `SELECT t.fecha, COUNT(*) AS cantidad
+       FROM turnos t
+       INNER JOIN estados_turno et ON t.id_estado = et.id_estado
+       WHERE YEAR(t.fecha) = ? AND MONTH(t.fecha) = ? AND et.nombre <> 'cancelado'
+       GROUP BY t.fecha`,
+      [anio, mes]
+    );
+
+    const dias = {};
+    for (const r of rows) {
+      const fechaStr = r.fecha instanceof Date ? r.fecha.toISOString().slice(0, 10) : String(r.fecha).slice(0, 10);
+      dias[fechaStr] = r.cantidad;
+    }
+
+    res.json({ dias });
+  } catch (error) {
+    console.error('Error en /admin/turnos-calendario:', error);
+    res.status(500).json({ message: 'Error al obtener el calendario' });
   }
 });
 

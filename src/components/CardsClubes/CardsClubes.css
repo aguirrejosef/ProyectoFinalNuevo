@@ -63,6 +63,36 @@
     text-align: center; /* Centra el contenido dentro de la tarjeta */
   }
 
+  .club-list-paginado {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    margin-top: 30px;
+    font-size: 15px;
+    color: #555;
+  }
+
+  .club-list-paginado button {
+    padding: 9px 18px;
+    border: 1px solid #c3d3e8;
+    border-radius: 20px;
+    background: #fff;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    color: #004AAD;
+  }
+
+  .club-list-paginado button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .club-list-paginado button:not(:disabled):hover {
+    background: #e3f0fd;
+  }
+
   @media (max-width: 900px) {
     .club-list-contenedor {
       margin: 40px 24px;
