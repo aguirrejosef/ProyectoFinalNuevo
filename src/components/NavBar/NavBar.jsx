@@ -81,7 +81,6 @@ function NavBar() {
         { label: 'Clubes', path: '/canchas' },
         { label: 'Usuarios', path: '/usuario' },
         { label: 'Novedades', path: '/novedades' },
-        { label: 'Planes', path: '/planes' },
         { label: 'Balance', path: '/admin/balance' },
     ];
 
