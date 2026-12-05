@@ -383,7 +383,8 @@
   color: #c62828;
 }
 
-.estado-badge-pendiente_pago {
+.estado-badge-pendiente_pago,
+.estado-badge-pendiente {
   background: #fff4e0;
   color: #b06a00;
 }

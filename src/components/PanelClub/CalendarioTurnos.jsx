@@ -14,7 +14,8 @@ function aFechaStr(anio, mes, dia) {
 
 function CalendarioTurnos({
     formatearHora,
-    nombresEstadoItem,
+    estadoCobro,
+    nombresEstadoCobro,
     cancelandoId,
     marcandoRestoId,
     onAbrirCancelar,
@@ -168,9 +169,11 @@ function CalendarioTurnos({
                                     <a className="item-turno-telefono" href={`tel:${t.telefono}`}>📞 {t.telefono}</a>
                                 )}
                                 <span className="item-turno-cancha">{t.cancha}</span>
-                                <span className={`item-turno-estado-badge estado-badge-${t.estado}`}>
-                                    {nombresEstadoItem[t.estado] || t.estado}
-                                </span>
+                                {estadoCobro(t) && (
+                                    <span className={`item-turno-estado-badge estado-badge-${estadoCobro(t)}`}>
+                                        {nombresEstadoCobro[estadoCobro(t)]}
+                                    </span>
+                                )}
                                 {t.monto_sena && t.estado !== 'cancelado' && (
                                     t.resto_pagado_en ? (
                                         <span className="item-turno-resto-cobrado">✓ Resto cobrado</span>

@@ -226,11 +226,20 @@ function PanelClub() {
     }
   };
 
-  const NOMBRES_ESTADO_ITEM = {
-    reservado: 'Reservado',
-    completado: 'Completado',
+  // Esta etiqueta NO es el estado real del turno (reservado/completado por
+  // fecha/cancelado): es el estado de COBRO, que es lo que le importa al
+  // club acá. Un turno "reservado" (todavía no se jugó) puede figurar como
+  // "Completado" en esta lista si ya le cobraste el resto por adelantado.
+  const estadoCobro = (t) => {
+    if (t.estado === 'cancelado') return 'cancelado';
+    if (!t.monto_sena) return null; // seña todavía no confirmada, no hay nada que cobrar aún
+    return t.resto_pagado_en ? 'completado' : 'pendiente';
+  };
+
+  const NOMBRES_ESTADO_COBRO = {
     cancelado: 'Cancelado',
-    pendiente_pago: 'Pendiente de pago'
+    pendiente: 'Pendiente de pago',
+    completado: 'Completado'
   };
 
   const ETIQUETA_SUSCRIPCION = {
@@ -465,7 +474,8 @@ function PanelClub() {
         {vistaTurnos === 'calendario' ? (
           <CalendarioTurnos
             formatearHora={formatearHora}
-            nombresEstadoItem={NOMBRES_ESTADO_ITEM}
+            estadoCobro={estadoCobro}
+            nombresEstadoCobro={NOMBRES_ESTADO_COBRO}
             cancelandoId={cancelandoId}
             marcandoRestoId={marcandoRestoId}
             onAbrirCancelar={handleAbrirCancelar}
@@ -515,9 +525,9 @@ function PanelClub() {
                       </a>
                     )}
                     <span className="item-turno-cancha">{t.cancha}</span>
-                    {filtroTurnos === 'todos' && (
-                      <span className={`item-turno-estado-badge estado-badge-${t.estado}`}>
-                        {NOMBRES_ESTADO_ITEM[t.estado] || t.estado}
+                    {filtroTurnos === 'todos' && estadoCobro(t) && (
+                      <span className={`item-turno-estado-badge estado-badge-${estadoCobro(t)}`}>
+                        {NOMBRES_ESTADO_COBRO[estadoCobro(t)]}
                       </span>
                     )}
                     {t.monto_sena && t.estado !== 'cancelado' && (
