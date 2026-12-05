@@ -1,129 +1,41 @@
 .admin-calendario-turnos {
-  display: grid;
-  grid-template-columns: minmax(280px, 380px) 1fr;
-  gap: 24px;
-  align-items: start;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
 
-.admin-calendario-panel {
-  border: 1px solid #e0e4ea;
-  border-radius: 14px;
-  padding: 18px;
-}
-
-.admin-calendario-header {
+.admin-calendario-selector-fecha {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-bottom: 14px;
+  gap: 10px;
 }
 
-.admin-calendario-header strong {
-  color: #0d3b66;
-  font-size: 15px;
-  text-transform: capitalize;
+.admin-calendario-selector-fecha input[type="date"] {
+  border: 1px solid #e0e4ea;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 14px;
+  color: #222;
 }
 
-.admin-calendario-header button {
+.admin-calendario-selector-fecha button {
   background: #f1f4f8;
   border: none;
-  width: 32px;
-  height: 32px;
+  height: 36px;
+  min-width: 36px;
+  padding: 0 12px;
   border-radius: 8px;
   font-size: 16px;
   cursor: pointer;
   color: #0d3b66;
 }
 
-.admin-calendario-header button:hover {
+.admin-calendario-selector-fecha button:hover {
   background: #e3f0fd;
 }
 
-.admin-calendario-grilla-dias {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 4px;
-}
-
-.admin-calendario-dia-semana {
-  text-align: center;
-  font-size: 11px;
-  font-weight: 700;
-  color: #999;
-  text-transform: uppercase;
-  padding-bottom: 6px;
-}
-
-.admin-calendario-celda-vacia {
-  aspect-ratio: 1;
-}
-
-.admin-calendario-celda-dia {
-  position: relative;
-  aspect-ratio: 1;
-  border: 1px solid transparent;
-  background: #f8fafc;
-  border-radius: 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
-}
-
-.admin-calendario-celda-dia:hover {
-  background: #e3f0fd;
-}
-
-.admin-calendario-numero-dia {
-  font-size: 13px;
-  color: #333;
-  font-weight: 600;
-}
-
-.admin-calendario-dia-hoy .admin-calendario-numero-dia {
-  color: #004AAD;
-}
-
-.admin-calendario-dia-hoy {
-  border-color: #004AAD;
-}
-
-.admin-calendario-dia-seleccionado {
-  background: #004AAD;
-}
-
-.admin-calendario-dia-seleccionado:hover {
-  background: #003580;
-}
-
-.admin-calendario-dia-seleccionado .admin-calendario-numero-dia {
-  color: #fff;
-}
-
-.admin-calendario-punto-turnos {
-  font-size: 10px;
-  font-weight: 700;
-  background: #1b7a3d;
-  color: #fff;
-  border-radius: 20px;
-  padding: 1px 6px;
-  min-width: 16px;
-  text-align: center;
-}
-
-.admin-calendario-dia-seleccionado .admin-calendario-punto-turnos {
-  background: #fff;
-  color: #004AAD;
-}
-
-.admin-calendario-mensaje-sutil {
-  text-align: center;
-  color: #999;
-  font-size: 12.5px;
-  margin: 10px 0 0;
+.admin-calendario-btn-hoy {
+  font-size: 13px !important;
 }
 
 .admin-calendario-dia-detalle {
@@ -179,10 +91,4 @@
 .admin-calendario-item-info span {
   font-size: 12.5px;
   color: #777;
-}
-
-@media (max-width: 760px) {
-  .admin-calendario-turnos {
-    grid-template-columns: 1fr;
-  }
 }

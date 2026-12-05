@@ -2,11 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { apiFetch } from '../../api';
 import './AdminCalendarioTurnos.css';
 
-const DIAS_SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-const NOMBRES_MES = [
-    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
-];
+const LIMITE = 10;
 
 const NOMBRES_ESTADO = {
     reservado: 'Reservado',
@@ -15,62 +11,44 @@ const NOMBRES_ESTADO = {
     pendiente_pago: 'Pendiente de pago'
 };
 
-function aFechaStr(anio, mes, dia) {
-    return `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+function aFechaStr(fecha) {
+    return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`;
 }
 
 function AdminCalendarioTurnos() {
     const hoy = new Date();
-    const [anio, setAnio] = useState(hoy.getFullYear());
-    const [mes, setMes] = useState(hoy.getMonth() + 1);
 
-    const [diasConTurnos, setDiasConTurnos] = useState({});
-    const [cargandoMes, setCargandoMes] = useState(true);
-    const [errorMes, setErrorMes] = useState('');
-
-    const [diaSeleccionado, setDiaSeleccionado] = useState(aFechaStr(hoy.getFullYear(), hoy.getMonth() + 1, hoy.getDate()));
+    const [diaSeleccionado, setDiaSeleccionado] = useState(aFechaStr(hoy));
     const [turnosDia, setTurnosDia] = useState([]);
     const [cargandoDia, setCargandoDia] = useState(true);
     const [errorDia, setErrorDia] = useState('');
-
-    const cargarMes = useCallback(async () => {
-        setCargandoMes(true);
-        setErrorMes('');
-        try {
-            const res = await apiFetch(`/admin/turnos-calendario?anio=${anio}&mes=${mes}`);
-            const data = await res.json();
-            if (!res.ok) {
-                setDiasConTurnos({});
-                setErrorMes(data.message || 'No se pudo cargar el calendario.');
-                return;
-            }
-            setDiasConTurnos(data.dias || {});
-        } catch (error) {
-            console.error('Error al cargar el calendario:', error);
-            setDiasConTurnos({});
-            setErrorMes('No se pudo cargar el calendario. Revisá tu conexión.');
-        } finally {
-            setCargandoMes(false);
-        }
-    }, [anio, mes]);
-
-    useEffect(() => {
-        cargarMes();
-    }, [cargarMes]);
+    const [total, setTotal] = useState(0);
+    const [pagina, setPagina] = useState(1);
+    const [totalPaginas, setTotalPaginas] = useState(1);
 
     const cargarDia = useCallback(async () => {
         if (!diaSeleccionado) return;
         setCargandoDia(true);
         setErrorDia('');
         try {
-            const res = await apiFetch(`/admin/turnos/buscar?fecha=${diaSeleccionado}&limite=50`);
+            const params = new URLSearchParams({ fecha: diaSeleccionado, pagina: String(pagina), limite: String(LIMITE) });
+            const res = await apiFetch(`/admin/turnos/buscar?${params.toString()}`);
             const data = await res.json();
             if (!res.ok) {
                 setTurnosDia([]);
                 setErrorDia(data.message || 'No se pudieron cargar los turnos de este día.');
                 return;
             }
+
+            const nuevoTotalPaginas = data.totalPaginas || 1;
+            if (pagina > nuevoTotalPaginas) {
+                setPagina(nuevoTotalPaginas);
+                return;
+            }
+
             setTurnosDia(Array.isArray(data.turnos) ? data.turnos : []);
+            setTotal(data.total || 0);
+            setTotalPaginas(nuevoTotalPaginas);
         } catch (error) {
             console.error('Error al cargar los turnos del día:', error);
             setTurnosDia([]);
@@ -78,69 +56,44 @@ function AdminCalendarioTurnos() {
         } finally {
             setCargandoDia(false);
         }
-    }, [diaSeleccionado]);
+    }, [diaSeleccionado, pagina]);
 
     useEffect(() => {
         cargarDia();
     }, [cargarDia]);
 
-    const handleMesAnterior = () => {
-        if (mes === 1) { setMes(12); setAnio((a) => a - 1); } else { setMes((m) => m - 1); }
+    const handleCambiarDia = (nuevaFecha) => {
+        setDiaSeleccionado(nuevaFecha);
+        setPagina(1);
     };
 
-    const handleMesSiguiente = () => {
-        if (mes === 12) { setMes(1); setAnio((a) => a + 1); } else { setMes((m) => m + 1); }
+    const handleDiaRelativo = (delta) => {
+        const base = new Date(`${diaSeleccionado}T00:00:00`);
+        base.setDate(base.getDate() + delta);
+        handleCambiarDia(aFechaStr(base));
     };
-
-    const primerDiaSemana = (new Date(anio, mes - 1, 1).getDay() + 6) % 7;
-    const diasEnMes = new Date(anio, mes, 0).getDate();
-    const celdas = [];
-    for (let i = 0; i < primerDiaSemana; i++) celdas.push(null);
-    for (let d = 1; d <= diasEnMes; d++) celdas.push(d);
-
-    const esHoy = (d) => aFechaStr(anio, mes, d) === aFechaStr(hoy.getFullYear(), hoy.getMonth() + 1, hoy.getDate());
-    const esSeleccionado = (d) => aFechaStr(anio, mes, d) === diaSeleccionado;
 
     const formatearHora = (hora) => (hora ? hora.slice(0, 5) : '');
 
     return (
         <div className="admin-calendario-turnos">
-            <div className="admin-calendario-panel">
-                <div className="admin-calendario-header">
-                    <button type="button" onClick={handleMesAnterior}>‹</button>
-                    <strong>{NOMBRES_MES[mes - 1]} {anio}</strong>
-                    <button type="button" onClick={handleMesSiguiente}>›</button>
-                </div>
-
-                {errorMes && <p className="mensaje-lista-admin mensaje-error-lista-admin">{errorMes}</p>}
-
-                <div className="admin-calendario-grilla-dias">
-                    {DIAS_SEMANA.map((d) => <span key={d} className="admin-calendario-dia-semana">{d}</span>)}
-
-                    {celdas.map((d, i) => {
-                        if (d === null) return <span key={`vacio-${i}`} className="admin-calendario-celda-vacia"></span>;
-                        const cantidad = diasConTurnos[aFechaStr(anio, mes, d)] || 0;
-                        return (
-                            <button
-                                type="button"
-                                key={d}
-                                className={`admin-calendario-celda-dia ${esHoy(d) ? 'admin-calendario-dia-hoy' : ''} ${esSeleccionado(d) ? 'admin-calendario-dia-seleccionado' : ''}`}
-                                onClick={() => setDiaSeleccionado(aFechaStr(anio, mes, d))}
-                            >
-                                <span className="admin-calendario-numero-dia">{d}</span>
-                                {cantidad > 0 && <span className="admin-calendario-punto-turnos">{cantidad}</span>}
-                            </button>
-                        );
-                    })}
-                </div>
-
-                {cargandoMes && <p className="admin-calendario-mensaje-sutil">Cargando mes...</p>}
+            <div className="admin-calendario-selector-fecha">
+                <button type="button" onClick={() => handleDiaRelativo(-1)}>‹</button>
+                <input
+                    type="date"
+                    value={diaSeleccionado}
+                    onChange={(e) => handleCambiarDia(e.target.value)}
+                />
+                <button type="button" onClick={() => handleDiaRelativo(1)}>›</button>
+                <button type="button" className="admin-calendario-btn-hoy" onClick={() => handleCambiarDia(aFechaStr(hoy))}>
+                    Hoy
+                </button>
             </div>
 
             <div className="admin-calendario-dia-detalle">
                 <h3>
                     {diaSeleccionado && new Date(`${diaSeleccionado}T00:00:00`).toLocaleDateString('es-AR', {
-                        weekday: 'long', day: '2-digit', month: 'long'
+                        weekday: 'long', day: '2-digit', month: 'long', year: 'numeric'
                     })}
                 </h3>
 
@@ -166,6 +119,14 @@ function AdminCalendarioTurnos() {
                                 </span>
                             </div>
                         ))}
+                    </div>
+                )}
+
+                {!cargandoDia && totalPaginas > 1 && (
+                    <div className="paginado-lista-admin">
+                        <button type="button" disabled={pagina <= 1} onClick={() => setPagina((p) => p - 1)}>‹ Anterior</button>
+                        <span>Página {pagina} de {totalPaginas} ({total} turnos)</span>
+                        <button type="button" disabled={pagina >= totalPaginas} onClick={() => setPagina((p) => p + 1)}>Siguiente ›</button>
                     </div>
                 )}
             </div>
