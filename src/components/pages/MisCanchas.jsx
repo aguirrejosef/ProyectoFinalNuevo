@@ -19,6 +19,8 @@ function MisCanchas() {
     const [canchaEditando, setCanchaEditando] = useState(null);
     const [canchaEliminando, setCanchaEliminando] = useState(null);
     const [motivoBajaCancha, setMotivoBajaCancha] = useState('');
+    const [canchaDesactivando, setCanchaDesactivando] = useState(null);
+    const [motivoDesactivarCancha, setMotivoDesactivarCancha] = useState('');
     const [guardando, setGuardando] = useState(false);
     const [errorModal, setErrorModal] = useState('');
     const [fotosConError, setFotosConError] = useState(new Set());
@@ -88,7 +90,7 @@ function MisCanchas() {
         }
     };
 
-    const handleToggleEstado = async (cancha) => {
+    const handleToggleEstado = async (cancha, motivo) => {
         // La columna canchas.estado es un ENUM('disponible','mantenimiento') en
         // la base; 'inactiva' no existe ahí y quedaba guardado como string vacío.
         const nuevoEstado = cancha.estado === 'disponible' ? 'mantenimiento' : 'disponible';
@@ -97,11 +99,12 @@ function MisCanchas() {
         try {
             const res = await apiFetch(`/canchas/${cancha.id_cancha}/estado`, {
                 method: 'PUT',
-                body: JSON.stringify({ estado: nuevoEstado })
+                body: JSON.stringify({ estado: nuevoEstado, motivo })
             });
 
+            const data = await res.json().catch(() => ({}));
+
             if (!res.ok) {
-                const data = await res.json().catch(() => ({}));
                 setToast({ tipo: 'error', mensaje: data.message || 'No se pudo cambiar el estado de la cancha' });
                 return;
             }
@@ -111,7 +114,11 @@ function MisCanchas() {
             );
             setToast({
                 tipo: 'exito',
-                mensaje: nuevoEstado === 'disponible' ? 'Cancha activada correctamente.' : 'Cancha desactivada correctamente.'
+                mensaje: nuevoEstado === 'disponible'
+                    ? 'Cancha activada correctamente.'
+                    : (data.turnos_cancelados > 0
+                        ? `Cancha desactivada. Se cancelaron ${data.turnos_cancelados} turno(s) futuro(s) y se avisó a cada cliente por correo.`
+                        : 'Cancha desactivada correctamente.')
             });
         } catch (err) {
             console.error('Error al cambiar estado:', err);
@@ -119,6 +126,13 @@ function MisCanchas() {
         } finally {
             setProcesandoId(null);
         }
+    };
+
+    const handleConfirmarDesactivar = async () => {
+        if (!motivoDesactivarCancha.trim()) return;
+        await handleToggleEstado(canchaDesactivando, motivoDesactivarCancha.trim());
+        setCanchaDesactivando(null);
+        setMotivoDesactivarCancha('');
     };
 
     const handleGuardarEdicion = async (e) => {
@@ -411,7 +425,14 @@ function MisCanchas() {
                                                 type="button"
                                                 title={cancha.estado === 'disponible' ? 'Desactivar cancha' : 'Activar cancha'}
                                                 aria-label={cancha.estado === 'disponible' ? 'Desactivar cancha' : 'Activar cancha'}
-                                                onClick={() => handleToggleEstado(cancha)}
+                                                onClick={() => {
+                                                    if (cancha.estado === 'disponible') {
+                                                        setCanchaDesactivando(cancha);
+                                                        setMotivoDesactivarCancha('');
+                                                    } else {
+                                                        handleToggleEstado(cancha);
+                                                    }
+                                                }}
                                                 disabled={procesandoId === cancha.id_cancha}
                                             >
                                                 {cancha.estado === 'disponible' ? '⏸️' : '▶️'}
@@ -620,6 +641,41 @@ function MisCanchas() {
                                 disabled={guardando || !motivoBajaCancha.trim()}
                             >
                                 {guardando ? 'Eliminando...' : 'Sí, eliminar'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ------------------ Modal Desactivar (pausa temporal) ------------------ */}
+            {canchaDesactivando && (
+                <div className="overlay-modal" onClick={() => setCanchaDesactivando(null)}>
+                    <div className="modal-cancha" onClick={(e) => e.stopPropagation()}>
+                        <h3>Desactivar cancha</h3>
+                        <p>¿Seguro que querés desactivar <strong>{canchaDesactivando.nombre}</strong>? Mientras esté desactivada no se va a poder reservar; la podés reactivar cuando quieras desde esta misma pantalla.</p>
+                        <p>Si tiene turnos futuros reservados, se van a cancelar y se le va a avisar por correo a cada cliente con el motivo que escribas acá.</p>
+
+                        <label className="label-motivo-baja-cancha">
+                            Motivo de la desactivación (se le va a informar a los clientes afectados)
+                            <textarea
+                                value={motivoDesactivarCancha}
+                                onChange={(e) => setMotivoDesactivarCancha(e.target.value)}
+                                placeholder="Ej: la red está rota y hay que reemplazarla."
+                                rows={4}
+                            />
+                        </label>
+
+                        <div className="modal-cancha-botones">
+                            <button type="button" className="btn-modal-cancelar" onClick={() => setCanchaDesactivando(null)}>
+                                Cancelar
+                            </button>
+                            <button
+                                type="button"
+                                className="btn-modal-eliminar"
+                                onClick={handleConfirmarDesactivar}
+                                disabled={procesandoId === canchaDesactivando.id_cancha || !motivoDesactivarCancha.trim()}
+                            >
+                                {procesandoId === canchaDesactivando.id_cancha ? 'Desactivando...' : 'Sí, desactivar'}
                             </button>
                         </div>
                     </div>

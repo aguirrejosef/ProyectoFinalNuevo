@@ -3761,12 +3761,84 @@ app.put('/canchas/:id', verificarToken, requireRol(1, 2), async (req, res) => {
 });
  
  
+// Cancela los turnos futuros que seguían reservados en una cancha que deja
+// de operar (sea por baja lógica o por pasar a mantenimiento) y le avisa por
+// mail a cada cliente afectado, con el motivo que escribió el club y el
+// aviso de que la devolución de la seña (si corresponde) la coordina
+// directamente con el club, no la plataforma. Devuelve cuántos se cancelaron.
+async function cancelarTurnosFuturosDeCancha(idCancha, nombreCancha, nombreClub, motivoBase, motivoClub) {
+  const [turnosAfectados] = await pool.query(
+    `SELECT
+        t.id_turno, t.fecha,
+        h.hora_inicio, h.hora_fin,
+        u.correo AS correo_cliente, u.nombre AS nombre_cliente
+     FROM turnos t
+     INNER JOIN horarios h ON t.id_horario = h.id_horario
+     INNER JOIN usuarios u ON t.id_usuario = u.id_usuario
+     INNER JOIN estados_turno et ON t.id_estado = et.id_estado
+     WHERE t.id_cancha = ? AND et.nombre = 'reservado' AND t.fecha >= CURDATE()`,
+    [idCancha]
+  );
+
+  if (turnosAfectados.length === 0) return 0;
+
+  const idsTurnos = turnosAfectados.map((t) => t.id_turno);
+  const placeholders = idsTurnos.map(() => '?').join(',');
+
+  // Filtramos también por id_estado='reservado': entre el SELECT de arriba y
+  // este UPDATE, completarTurnosVencidos() (corre cada 15 min) podría haber
+  // completado alguno de estos turnos si su horario de hoy ya terminó. Sin
+  // este filtro se cancelaría igual un turno ya jugado.
+  await pool.query(
+    `UPDATE turnos SET id_estado = (SELECT id_estado FROM estados_turno WHERE nombre = 'cancelado')
+     WHERE id_turno IN (${placeholders})
+       AND id_estado = (SELECT id_estado FROM estados_turno WHERE nombre = 'reservado')`,
+    idsTurnos
+  );
+
+  const [realmenteCancelados] = await pool.query(
+    `SELECT t.id_turno FROM turnos t
+     INNER JOIN estados_turno et ON t.id_estado = et.id_estado
+     WHERE t.id_turno IN (${placeholders}) AND et.nombre = 'cancelado'`,
+    idsTurnos
+  );
+  const idsCancelados = new Set(realmenteCancelados.map((t) => t.id_turno));
+  const turnosCancelados = turnosAfectados.filter((t) => idsCancelados.has(t.id_turno));
+
+  if (turnosCancelados.length > 0) {
+    const placeholdersCancelados = turnosCancelados.map(() => '?').join(',');
+    const idsTurnosCancelados = turnosCancelados.map((t) => t.id_turno);
+
+    // Las señas ya pagadas no se tocan (no hay reintegro automático); solo se
+    // limpian los pagos pendientes, igual que en la cancelación manual.
+    await pool.query(
+      `DELETE FROM pagos WHERE id_turno IN (${placeholdersCancelados}) AND estado = 'pendiente'`,
+      idsTurnosCancelados
+    );
+
+    const motivoParaClientes = `${motivoBase} ${motivoClub.trim()}`;
+    for (const t of turnosCancelados) {
+      if (t.correo_cliente) {
+        enviarEmailCancelacionTurno(
+          { ...t, nombre_cancha: nombreCancha, nombre_club: nombreClub },
+          motivoParaClientes,
+          { avisoContactoClub: true }
+        ).catch((error) => {
+          console.error('Error al enviar el correo de cancelación por baja de cancha:', error);
+        });
+      }
+    }
+  }
+
+  return turnosCancelados.length;
+}
+
 // ------------------ Activar / Desactivar cancha ------------------
 const ESTADOS_CANCHA_VALIDOS = ['disponible', 'mantenimiento'];
 
 app.put('/canchas/:id/estado', verificarToken, requireRol(1, 2), async (req, res) => {
   const { id } = req.params;
-  const { estado } = req.body;
+  const { estado, motivo } = req.body;
 
   if (!estado) {
     return res.status(400).json({ message: 'Falta el estado' });
@@ -3774,10 +3846,26 @@ app.put('/canchas/:id/estado', verificarToken, requireRol(1, 2), async (req, res
   if (!ESTADOS_CANCHA_VALIDOS.includes(estado)) {
     return res.status(400).json({ message: 'Estado de cancha inválido' });
   }
+  // Pasar a mantenimiento desactiva la cancha para nuevas reservas y cancela
+  // las que ya estaban hechas, así que, igual que la baja lógica, pide un
+  // motivo. Reactivarla (volver a "disponible") es instantáneo, sin motivo.
+  if (estado === 'mantenimiento' && (!motivo || !motivo.trim())) {
+    return res.status(400).json({ message: 'El motivo de la desactivación es obligatorio' });
+  }
 
   try {
     if (!(await verificarDuenoDeCancha(req, id))) {
       return res.status(403).json({ message: 'No autorizado' });
+    }
+
+    const [canchaRows] = await pool.execute(
+      `SELECT c.nombre AS nombre_cancha, cl.nombre AS nombre_club
+       FROM canchas c INNER JOIN club cl ON c.id_club = cl.id_club
+       WHERE c.id_cancha = ?`,
+      [id]
+    );
+    if (canchaRows.length === 0) {
+      return res.status(404).json({ message: 'Cancha no encontrada' });
     }
 
     const conn = await pool.getConnection();
@@ -3786,17 +3874,30 @@ app.put('/canchas/:id/estado', verificarToken, requireRol(1, 2), async (req, res
       'UPDATE canchas SET estado = ? WHERE id_cancha = ?',
       [estado, id]
     );
- 
+
     conn.release();
-    res.json({ message: 'Estado actualizado correctamente' });
- 
+
+    let turnosCancelados = 0;
+    if (estado === 'mantenimiento') {
+      const { nombre_cancha, nombre_club } = canchaRows[0];
+      turnosCancelados = await cancelarTurnosFuturosDeCancha(
+        id,
+        nombre_cancha,
+        nombre_club,
+        `La cancha ${nombre_cancha} de ${nombre_club} fue desactivada temporalmente.`,
+        motivo
+      );
+    }
+
+    res.json({ message: 'Estado actualizado correctamente', turnos_cancelados: turnosCancelados });
+
   } catch (error) {
     console.error('Error al cambiar estado de cancha:', error);
     res.status(500).json({ message: 'Error en el servidor' });
   }
 });
- 
- 
+
+
 // ------------------ Eliminar cancha ------------------
 // Baja lógica: nunca se borra la fila, solo se marca activo = 0. Los turnos
 // ya jugados en esta cancha siguen intactos para las estadísticas del club;
@@ -3840,71 +3941,15 @@ app.delete('/canchas/:id', verificarToken, requireRol(1, 2), async (req, res) =>
     // Turnos futuros que seguían reservados en esta cancha: igual que al dar
     // de baja un club entero, se cancelan y se avisa a cada cliente, en vez
     // de dejarlos como si fueran a jugarse en una cancha que ya no opera.
-    const [turnosAfectados] = await pool.query(
-      `SELECT
-          t.id_turno, t.fecha,
-          h.hora_inicio, h.hora_fin,
-          u.correo AS correo_cliente, u.nombre AS nombre_cliente
-       FROM turnos t
-       INNER JOIN horarios h ON t.id_horario = h.id_horario
-       INNER JOIN usuarios u ON t.id_usuario = u.id_usuario
-       INNER JOIN estados_turno et ON t.id_estado = et.id_estado
-       WHERE t.id_cancha = ? AND et.nombre = 'reservado' AND t.fecha >= CURDATE()`,
-      [id]
+    const turnosCanceladosCantidad = await cancelarTurnosFuturosDeCancha(
+      id,
+      nombre_cancha,
+      nombre_club,
+      `La cancha ${nombre_cancha} de ${nombre_club} fue dada de baja.`,
+      motivo
     );
 
-    let turnosCancelados = [];
-    if (turnosAfectados.length > 0) {
-      const idsTurnos = turnosAfectados.map((t) => t.id_turno);
-      const placeholders = idsTurnos.map(() => '?').join(',');
-
-      // Filtramos también por id_estado='reservado': entre el SELECT de
-      // arriba y este UPDATE, completarTurnosVencidos() (corre cada 15 min)
-      // podría haber completado alguno de estos turnos si su horario de hoy
-      // ya terminó. Sin este filtro se cancelaría igual un turno ya jugado.
-      await pool.query(
-        `UPDATE turnos SET id_estado = (SELECT id_estado FROM estados_turno WHERE nombre = 'cancelado')
-         WHERE id_turno IN (${placeholders})
-           AND id_estado = (SELECT id_estado FROM estados_turno WHERE nombre = 'reservado')`,
-        idsTurnos
-      );
-
-      const [realmenteCancelados] = await pool.query(
-        `SELECT t.id_turno FROM turnos t
-         INNER JOIN estados_turno et ON t.id_estado = et.id_estado
-         WHERE t.id_turno IN (${placeholders}) AND et.nombre = 'cancelado'`,
-        idsTurnos
-      );
-      const idsCancelados = new Set(realmenteCancelados.map((t) => t.id_turno));
-      turnosCancelados = turnosAfectados.filter((t) => idsCancelados.has(t.id_turno));
-
-      if (turnosCancelados.length > 0) {
-        const placeholdersCancelados = turnosCancelados.map(() => '?').join(',');
-        const idsTurnosCancelados = turnosCancelados.map((t) => t.id_turno);
-
-        // Las señas ya pagadas no se tocan (no hay reintegro automático); solo
-        // se limpian los pagos pendientes, igual que en la cancelación manual.
-        await pool.query(
-          `DELETE FROM pagos WHERE id_turno IN (${placeholdersCancelados}) AND estado = 'pendiente'`,
-          idsTurnosCancelados
-        );
-
-        const motivoParaClientes = `La cancha ${nombre_cancha} de ${nombre_club} fue dada de baja. ${motivo.trim()}`;
-        for (const t of turnosCancelados) {
-          if (t.correo_cliente) {
-            enviarEmailCancelacionTurno(
-              { ...t, nombre_cancha, nombre_club },
-              motivoParaClientes,
-              { avisoContactoClub: true }
-            ).catch((error) => {
-              console.error('Error al enviar el correo de cancelación por baja de cancha:', error);
-            });
-          }
-        }
-      }
-    }
-
-    res.json({ message: 'Cancha eliminada correctamente', turnos_cancelados: turnosCancelados.length });
+    res.json({ message: 'Cancha eliminada correctamente', turnos_cancelados: turnosCanceladosCantidad });
 
   } catch (error) {
     console.error('Error al eliminar cancha:', error);
