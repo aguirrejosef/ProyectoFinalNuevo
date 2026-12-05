@@ -21,6 +21,10 @@ function FormRegistro() {
   const navigate = useNavigate();
 
   const [nombreClub, setNombreClub] = useState('');
+  const [nombre, setNombre] = useState('');
+  const [apellido, setApellido] = useState('');
+  const [dni, setDni] = useState('');
+  const [telefonoDueno, setTelefonoDueno] = useState('');
   const [telefono, setTelefono] = useState('');
   const [provincia, setProvincia] = useState('');
   const [localidad, setLocalidad] = useState('');
@@ -50,6 +54,10 @@ function FormRegistro() {
   useEffect(() => {
     const isFormValid =
       nombreClub &&
+      nombre &&
+      apellido &&
+      dni &&
+      telefonoDueno &&
       telefono &&
       provincia&&
       localidad &&
@@ -58,9 +66,9 @@ function FormRegistro() {
       canchas &&
       usuario &&
       password;
- 
+
     setIsSubmitDisabled(!isFormValid);
-  }, [nombreClub, telefono,provincia, localidad, direccion, correo, canchas, usuario, password]);
+  }, [nombreClub, nombre, apellido, dni, telefonoDueno, telefono, provincia, localidad, direccion, correo, canchas, usuario, password]);
  
   // Envío del formulario
   const handleSubmit = async (e) => {
@@ -80,6 +88,10 @@ function FormRegistro() {
   }
     const clubData = {
       nombreClub,
+      nombre,
+      apellido,
+      dni,
+      telefonoDueno,
       nroTitular: telefono, // backend espera nroTitular como telefono
       provincia,
       localidad,
@@ -138,7 +150,47 @@ function FormRegistro() {
             required
           />
         </div>
- 
+
+        <div className="form-group">
+          <label>Nombre del dueño:</label>
+          <input
+            type="text"
+            value={nombre}
+            onChange={(e) => setNombre(e.target.value)}
+            required
+          />
+        </div>
+
+        <div className="form-group">
+          <label>Apellido del dueño:</label>
+          <input
+            type="text"
+            value={apellido}
+            onChange={(e) => setApellido(e.target.value)}
+            required
+          />
+        </div>
+
+        <div className="form-group">
+          <label>DNI del dueño:</label>
+          <input
+            type="text"
+            value={dni}
+            onChange={(e) => setDni(e.target.value)}
+            required
+          />
+        </div>
+
+        <div className="form-group">
+          <label>Teléfono del dueño:</label>
+          <input
+            type="text"
+            value={telefonoDueno}
+            onChange={(e) => setTelefonoDueno(e.target.value)}
+            required
+          />
+        </div>
+
         <div className="form-group">
           <label>Teléfono del club:</label>
           <input

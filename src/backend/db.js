@@ -172,8 +172,8 @@ async function registrarClubDesdePendiente(pendiente, proximaFechaPago) {
   const hashedPassword = pendiente.password_hash;
 
   const [userResult] = await pool.execute(
-    'INSERT INTO usuarios (usuario, correo, password, metodo_registro, id_rol) VALUES (?, ?, ?, ?, ?)',
-    [pendiente.usuario, pendiente.correo, hashedPassword, 'manual', 2]
+    'INSERT INTO usuarios (usuario, correo, password, nombre, apellido, dni, telefono, metodo_registro, id_rol) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [pendiente.usuario, pendiente.correo, hashedPassword, pendiente.nombre, pendiente.apellido, pendiente.dni, pendiente.telefono, 'manual', 2]
   );
   const idUsuario = userResult.insertId;
 
@@ -1026,6 +1026,10 @@ revisarVencimientosPlan();
 app.post('/usuarios/registro-club', async (req, res) => {
   const {
     nombreClub,
+    nombre,
+    apellido,
+    dni,
+    telefonoDueno,
     nroTitular,
     provincia,
     localidad,
@@ -1037,7 +1041,7 @@ app.post('/usuarios/registro-club', async (req, res) => {
     plan
   } = req.body;
 
-  if (!nombreClub || !correo || !usuario || !password || !canchas) {
+  if (!nombreClub || !nombre || !apellido || !dni || !telefonoDueno || !correo || !usuario || !password || !canchas) {
     return res.status(400).json({ message: 'Faltan datos obligatorios' });
   }
 
@@ -1058,21 +1062,21 @@ app.post('/usuarios/registro-club', async (req, res) => {
 
   try {
     const [existingUser] = await pool.execute(
-      'SELECT id_usuario FROM usuarios WHERE correo = ? OR usuario = ?',
-      [correo, usuario]
+      'SELECT id_usuario FROM usuarios WHERE correo = ? OR usuario = ? OR dni = ?',
+      [correo, usuario, dni]
     );
 
     if (existingUser.length > 0) {
-      return res.status(400).json({ message: 'Correo o usuario ya existe' });
+      return res.status(400).json({ message: 'El correo, usuario o DNI ya está registrado' });
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
     const [pendienteResult] = await pool.execute(
       `INSERT INTO registros_club_pendientes
-        (nombre_club, nro_titular, provincia, localidad, direccion, correo, usuario, password_hash, canchas, plan, estado)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendiente')`,
-      [nombreClub, nroTitular, provincia, localidad, direccion, correo, usuario, hashedPassword, parseInt(canchas), planElegido]
+        (nombre_club, nombre, apellido, dni, telefono, nro_titular, provincia, localidad, direccion, correo, usuario, password_hash, canchas, plan, estado)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pendiente')`,
+      [nombreClub, nombre, apellido, dni, telefonoDueno, nroTitular, provincia, localidad, direccion, correo, usuario, hashedPassword, parseInt(canchas), planElegido]
     );
     const idRegistro = pendienteResult.insertId;
 
